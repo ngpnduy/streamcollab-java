@@ -15,7 +15,13 @@ async function whileBusy(button, task) {
   busyButtons.add(button);
   button.disabled = true;
   byId('error').textContent = '';
-  try { await task(); } catch (error) { byId('error').textContent = error.message; } finally {
+  try { await task(); } catch (error) {
+    const alert = byId('error');
+    (button.closest('form') || button.parentElement).after(alert);
+    alert.textContent = error.message;
+    alert.tabIndex = -1;
+    alert.focus();
+  } finally {
     busyButtons.delete(button);
     button.disabled = button === byId('chat').querySelector('button') && uiState.connection !== 'ONLINE';
   }
@@ -99,9 +105,9 @@ function renderTransfers() {
     const actions = element('div', '', 'transfer-actions');
     if (transfer.state === 'OFFERED') {
       actions.append(
-        transferButton(transfer.direction === 'SEND' ? 'Preview acceptance' : 'Accept', () => api.accept(transfer)),
-        transferButton('Decline', () => api.reject(transfer))
+        transferButton(transfer.direction === 'SEND' ? 'Preview acceptance' : 'Accept', () => api.accept(transfer))
       );
+      if (transfer.direction === 'RECEIVE') actions.append(transferButton('Decline', () => api.reject(transfer)));
     }
     if (['OFFERED', 'TRANSFERRING', 'VERIFYING'].includes(transfer.state)) {
       actions.append(transferButton('Cancel', () => api.cancel(transfer)));
