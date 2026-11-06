@@ -1,5 +1,13 @@
 # Member 3 — Stage 5: Local HTTP Bridge (Java 21)
 
+Update 2026-11-06: a development-only runnable fixture now exists at
+`org.streamcollab.dev.MockAgent`; run `bash scripts/run-mock-agent.sh [port]`.
+The current exact HTTP contract and clearly separated file proposals are in
+[local-http-api.md](local-http-api.md). This stage note describes the original
+patch; its statement that fake gateways exist only in tests predates that
+explicitly development-only launcher. See [Member 5 review](member5-ui-api-review.md)
+for availability limits and the latest verification evidence.
+
 ## What this stage adds
 
 An actual loopback-only HTTP/1.1 socket listener and a JSON adapter exposing bounded asynchronous client state. All sources use JDK 21, no new third-party dependency or `pom.xml` changes. This ZIP is an **incremental patch**: install Stages 2, 3 and 4 first.

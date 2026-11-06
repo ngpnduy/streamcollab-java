@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamCollab</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="StreamCollab home"><span class="brand-mark">S</span><span>StreamCollab</span></a>
+    <span id="connection" class="connection"><i></i> Offline</span>
+  </header>
+  <div class="preview-note"><strong id="mode-title">Local Java agent</strong><span id="mode-note">Login and chat use the local agent. File transfer and presence are unavailable.</span></div>
+  <main>
+    <section id="login-panel" class="login-card">
+      <span class="eyebrow">Welcome back</span><h1>Join your workspace</h1>
+      <p id="login-description">Connect through the Java agent running on this computer.</p>
+      <form id="login">
+        <div id="server-fields">
+          <label for="server-host">Server host</label><input id="server-host" required maxlength="253" value="localhost">
+          <label for="server-port">TCP port</label><input id="server-port" type="number" required min="1" max="65535" value="9000">
+          <label for="password">Password</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password">
+        </div>
+        <label for="username">Username</label><input id="username" required maxlength="128" autocomplete="username" placeholder="e.g. Alex"><button class="primary full-width">Continue</button>
+      </form>
+      <small id="login-help">With the development mock, use fictional credentials. <a href="/#preview=1">Open the separate UI preview</a>.</small>
+    </section>
+    <div id="workspace" hidden>
+      <aside class="people-panel panel">
+        <div class="panel-heading"><div><span class="eyebrow">Workspace</span><h2>People</h2></div><span id="online-count" class="count">0</span></div>
+        <div id="users" class="people-list"></div>
+        <div class="sidebar-actions"><button id="reconnect" class="quiet">Test reconnect</button><button id="logout" class="text-button">Sign out</button></div>
+      </aside>
+      <section class="chat-panel panel">
+        <div class="panel-heading chat-heading"><div><span class="eyebrow">Conversation</span><h2 id="chat-title">Everyone</h2></div><label class="recipient-picker">Send to<select id="target"><option value="">Everyone</option></select></label></div>
+        <label id="direct-label" class="helper" hidden>Recipient user ID<input id="direct-user" maxlength="128" placeholder="Exact user ID"></label>
+        <div id="messages" class="messages" role="log" aria-live="polite"></div>
+        <form id="chat" class="composer"><label class="sr-only" for="text">Message</label><input id="text" required maxlength="2000" autocomplete="off" placeholder="Write a message…"><button class="primary">Send</button></form>
+      </section>
+      <section class="files-panel panel">
+        <div class="panel-heading"><div><span class="eyebrow">Shared files</span><h2>Transfers</h2></div></div>
+        <p class="helper">Choose a person, then share a file with them.</p>
+        <form id="file-form" class="file-form"><label class="file-picker" for="file"><span>Choose a file</span><small id="file-name">Nothing selected</small></label><input id="file" type="file" required><button class="primary full-width">Share file</button></form>
+        <button id="incoming" class="quiet full-width">Preview incoming file</button><div id="transfers" class="transfers" aria-live="polite"></div>
+      </section>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+  </main>
+  <script src="js/state.js"></script><script src="js/presentation.js"></script><script src="js/preview-api.js"></script><script src="js/api.js"></script><script src="js/app.js"></script>
+</body>
+</html>

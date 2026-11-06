@@ -1,6 +1,6 @@
 # Member 5 implementation readiness
 
-Status: preparation only; no application tests have run. Baseline: initial repository scaffold.
+Status (2026-11-06): supplied ZIP UI reviewed and integrated with Java mock login/chat/state/events. 46 bridge assertions, 19 mock assertions and 10 JS tests passed; browser checks recorded. Real application E2E remains pending. File/presence adapters are not implemented, and incoming conversation routing needs target metadata. See [review and evidence](member5-ui-api-review.md) and [current API contract](local-http-api.md).
 
 ## Work order
 
@@ -14,7 +14,7 @@ Owned implementation paths: `src/main/resources/ui/`, `tools/`, and `src/test/ja
 
 ## API review checklist (Members 3 and 5)
 
-These items are open decisions, not new API requirements or approved schemas. Record agreed answers in `docs/local-http-api.md` before adapter integration.
+The implemented login/chat/token/poll/error behavior is now recorded in `docs/local-http-api.md`. The checklist below tracks full integration, including remaining file/presence decisions; proposed file schemas are not approved merely by appearing in the document.
 
 - [ ] Full login/logout and `/api/state` JSON, including recent messages and transfer metadata.
 - [ ] Event payload examples for every declared event type; cursor expiry status and response.
