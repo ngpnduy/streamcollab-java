@@ -1,6 +1,44 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StreamCollab · UI preview</title><link rel="stylesheet" href="css/styles.css"></head>
-<body><header><h1>StreamCollab</h1><span id="connection">DISCONNECTED</span></header><aside class="notice">MOCK PREVIEW · Dữ liệu mô phỏng, chưa kết nối Java Client Agent. File không được gửi qua mạng.</aside>
-<main><section id="login-panel"><h2>Kết nối với nhóm</h2><p>Đăng nhập thử bằng tên bất kỳ. Không nhập mật khẩu thật.</p><form id="login"><label>Tên hiển thị<input id="username" required maxlength="40" autocomplete="off"></label><button>Vào workspace</button></form></section>
-<div id="workspace" hidden><nav><h2>Thành viên</h2><div id="users"></div><button id="reconnect">Mô phỏng kết nối lại</button><button id="logout">Đăng xuất</button></nav><section><h2>Trò chuyện</h2><label>Người nhận<select id="target"><option value="">Chat chung</option></select></label><div id="messages" role="log" aria-live="polite"></div><form id="chat"><label>Tin nhắn<input id="text" required maxlength="2000" autocomplete="off"></label><button>Gửi tin nhắn</button></form></section><section><h2>Truyền file</h2><p>Chọn người nhận riêng trước khi gửi. Tiến độ và xác minh bên dưới được mô phỏng.</p><form id="file-form"><input id="file" type="file" required aria-label="Chọn file"><button>Tạo đề nghị gửi</button></form><button id="incoming">Mô phỏng file đến</button><div id="transfers" aria-live="polite"></div></section></div><p id="error" role="alert"></p></main>
-<script src="js/state.js"></script><script src="js/api.js"></script><script src="js/app.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StreamCollab</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="StreamCollab home"><span class="brand-mark">S</span><span>StreamCollab</span></a>
+    <span id="connection" class="connection"><i></i> Offline</span>
+  </header>
+  <div class="preview-note"><strong>Preview mode</strong><span>This screen uses sample data while the Java client is being built.</span></div>
+  <main>
+    <section id="login-panel" class="login-card">
+      <span class="eyebrow">Welcome back</span><h1>Join your workspace</h1>
+      <p>Use any display name to explore the interface.</p>
+      <form id="login"><label for="username">Display name</label><input id="username" required maxlength="40" autocomplete="off" placeholder="e.g. Alex Nguyen"><button class="primary full-width">Continue</button></form>
+      <small>Preview only — please do not use a real password.</small>
+    </section>
+    <div id="workspace" hidden>
+      <aside class="people-panel panel">
+        <div class="panel-heading"><div><span class="eyebrow">Workspace</span><h2>People</h2></div><span id="online-count" class="count">0</span></div>
+        <div id="users" class="people-list"></div>
+        <div class="sidebar-actions"><button id="reconnect" class="quiet">Test reconnect</button><button id="logout" class="text-button">Sign out</button></div>
+      </aside>
+      <section class="chat-panel panel">
+        <div class="panel-heading chat-heading"><div><span class="eyebrow">Conversation</span><h2 id="chat-title">Everyone</h2></div><label class="recipient-picker">Send to<select id="target"><option value="">Everyone</option></select></label></div>
+        <div id="messages" class="messages" role="log" aria-live="polite"></div>
+        <form id="chat" class="composer"><label class="sr-only" for="text">Message</label><input id="text" required maxlength="2000" autocomplete="off" placeholder="Write a message…"><button class="primary">Send</button></form>
+      </section>
+      <section class="files-panel panel">
+        <div class="panel-heading"><div><span class="eyebrow">Shared files</span><h2>Transfers</h2></div></div>
+        <p class="helper">Choose a person, then share a file with them.</p>
+        <form id="file-form" class="file-form"><label class="file-picker" for="file"><span>Choose a file</span><small id="file-name">Nothing selected</small></label><input id="file" type="file" required><button class="primary full-width">Share file</button></form>
+        <button id="incoming" class="quiet full-width">Preview incoming file</button><div id="transfers" class="transfers" aria-live="polite"></div>
+      </section>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+  </main>
+  <script src="js/state.js"></script><script src="js/presentation.js"></script><script src="js/api.js"></script><script src="js/app.js"></script>
+</body>
+</html>
