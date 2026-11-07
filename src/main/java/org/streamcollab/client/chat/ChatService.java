@@ -198,6 +198,15 @@ public final class ChatService implements AutoCloseable {
         }
     }
 
+    /** Drop account data; caller must also invalidate its browser journal/cursor. */
+    public void clearHistory() {
+        synchronized (lock) {
+            ensureOpen();
+            byMessageId.clear(); byRequestId.clear(); seenDeliveryIds.clear();
+            recentReceived.clear(); events.clear(); inFlight = 0;
+        }
+    }
+
     /** Chat-local cursor, NOT yet the unified HTTP cursor; snapshot is consistent with it. */
     public ChatSnapshot snapshot() {
         synchronized (lock) {

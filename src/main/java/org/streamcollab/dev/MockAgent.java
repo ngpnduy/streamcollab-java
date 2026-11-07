@@ -42,6 +42,7 @@ public final class MockAgent implements AutoCloseable {
         private volatile String user;
         private volatile long session;
         @Override public ConnectionState state() { return state; }
+        @Override public String mode() { return "mock"; }
         @Override public String currentUserId() { return user; }
         private void transition(ConnectionState next) {
             ConnectionState previous = state;
@@ -52,6 +53,7 @@ public final class MockAgent implements AutoCloseable {
             // Any schema-valid credentials are accepted; never connect to the supplied endpoint.
             try {
                 session++;
+                adapter.get().onAuthenticatedUser(credentials.username());
                 transition(ConnectionState.CONNECTING);
                 transition(ConnectionState.AUTHENTICATING);
                 user = credentials.username();

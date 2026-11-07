@@ -23,3 +23,6 @@ The decision register defines the stack/scope. The specialist documents own deta
 Unresolved items are explicitly labeled **Open**. They are not permission to invent incompatible behavior independently. Owners must resolve these items with affected members before dependent implementation. Examples are normative for their listed fields, but placeholder IDs are illustrative.
 
 No benchmark results, completed features, or instructor approvals are claimed in these documents.
+
+- [Member 3 Stage 6: Client Agent, provider seam and HTTP examples](member3-stage6-client-agent.md)
+- [Member 3 Stage 6 verification and remaining integration gates](test-results/member3-stage6.md)

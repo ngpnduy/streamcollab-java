@@ -125,7 +125,7 @@ Application messages:
 
 ```text
 CHAT_SEND       {message_id, target, text}
-CHAT_DELIVER    {message_id, sender_id, text, server_time}
+CHAT_DELIVER    {message_id, sender_id, target, text, server_time}
 CHAT_RECEIPT    {message_id, recipient_id?, status}
 PRESENCE_UPDATE {revision, users}
 HEARTBEAT      {timestamp}
@@ -175,3 +175,18 @@ Validate offsets, chunk lengths, total size, and transfer identity. Do not trust
 ## Interface freeze checklist
 
 Before writing concrete implementations, commit DTOs/interfaces and fake implementations for transport, file service, congestion control and HTTP responses. Resolve exact feedback metadata, cancellation behavior, buffer ownership and bounded-queue admission rules with the affected owners. The contract's one-result rule applies to both success and exceptional completion.
+
+## Client Agent integration seam (Member 3, 2026-11-07)
+
+`ClientSessionProvider` supplies server-specific authentication and verified UDP
+binding after `TlsControlChannelFactory` validates the server. Identity owns
+session secrets; Binding owns its authenticated transport/resources. The runtime
+uses `ClientConnectionSupervisor`, `SecureUdpBinding` and `AgentDispatcher` to
+publish application events to HTTP. No production provider is included while
+Member 2's wire login/binding contract is unavailable. Exact signatures and
+provider registration are in [Stage-6 handoff](member3-stage6-client-agent.md).
+
+Transport completion stays PEER_RECEIVED; only a trusted server receipt updates
+chat application status. Incoming target is mandatory on real CHAT_DELIVER;
+DIRECT must address the current account. Presence revisions are session-scoped.
+Upload/download integration remains blocked on Member 4's actual file service.

@@ -23,3 +23,17 @@ bash scripts/run-mock-agent.sh
 ```
 
 See [verification scope and Windows retest checklist](../docs/test-results/2026-11-07-shell-portability.md).
+
+## Client Agent integration
+
+- `bash scripts/run-agent.sh [port]`: Maven-based client launcher. Requires a
+  real Member 2 `ClientSessionProvider` (Java ServiceLoader) for login/binding;
+  starts the HTTP UI but returns 503 on login if no provider is installed.
+- `bash scripts/test-member3-stage6.sh`: verified TLS + encrypted reliable UDP
+  integration against a scripted test-only relay, including recipient receipts,
+  heartbeat loss/reconnect and account history isolation.
+- `agent-classpath.sh`: shared native classpath setup for these scripts. Optional
+  `AGENT_PROVIDER_CLASSPATH` adds a provider JAR using the host Java separator.
+
+See [Stage-6 handoff](../docs/member3-stage6-client-agent.md). These new Maven
+scripts were tested on macOS; Windows execution still needs independent retest.

@@ -1,8 +1,9 @@
 # Local HTTP API
 
 Owners: Members 3/5; file adapter: Member 4. Implemented contract verified against
-Stage-5 Java bridge (`6d34fe8`). Examples below describe current code; file and
-presence proposals are explicitly separate and require owner agreement.
+Stage-5 bridge plus the Stage-6 agent integration. Examples describe current
+code; file proposals remain separate and require Member 4 agreement. See
+[real agent/provider handoff](member3-stage6-client-agent.md).
 
 ## Java mock available now
 
@@ -23,7 +24,8 @@ A separate frontend dev origin is not supported.
 The supplied Member 5 UI is now packaged in that directory. The default mode
 uses this Java bridge for login/chat/state/events; `/#preview=1` explicitly
 selects the separate original in-memory preview. File controls are disabled in
-agent mode. Presence is unavailable and direct sends use an entered user ID.
+agent mode. A real provider can supply authenticated presence; the development
+mock has no presence. Direct sends also accept an entered user ID.
 See [UI review and verification](member5-ui-api-review.md).
 
 `org.streamcollab.dev.MockAgent` accepts any schema-valid credentials, ignores
@@ -101,7 +103,9 @@ Render messages and filenames via textContent.
 
 Host: nonblank ≤253 Java characters; port: integer 1–65535; username: nonblank
 ≤128 characters; password: nonempty ≤1024 characters. Only these keys allowed.
-Requires DISCONNECTED, otherwise 409 INVALID_STATE. Example 202 in a real agent:
+Requires DISCONNECTED, RECONNECTING or FAILED, otherwise 409 INVALID_STATE.
+A reconnect is a fresh explicit login with new credentials/session/key context;
+the agent never stores a password to retry automatically. Example 202 in a real agent:
 
 ```json
 {"data":{"accepted":true,"connection_state":"CONNECTING"}}
@@ -124,9 +128,9 @@ Recent chat remains in snapshots. Local token remains valid. File cleanup is
 not implemented because the file adapter is absent. No passwords or UDP keys
 appear in responses or events.
 
-Current history is not partitioned by account; logout does not clear retained
-chat records in ChatService. A real multi-account UI requires an agreed history
-isolation/cleanup policy before sharing one agent process between users.
+Logout/session loss retain bounded failed/history records for the same account.
+When a different authenticated user logs in, history is cleared and the browser
+journal/cursor is reset before ONLINE. A resync is required for an old cursor.
 
 ## Exact state example
 
@@ -136,9 +140,15 @@ isolation/cleanup policy before sharing one agent process between users.
 {
   "data": {
     "connection_state": "ONLINE",
+    "connection_reason": "SESSION_READY",
+    "agent_mode": "live",
+    "session_provider_ready": true,
     "current_user_id": "user-a",
+    "presence_available": true,
+    "presence_revision": 1,
+    "online_users": [{"user_id":"user-b","display_name":"User B","status":"ONLINE"}],
     "recent_received": [
-      {"message_id":"msg-remote","sender_id":"user-b","text":"Hello","server_time":"2026-11-06T10:00:00Z"}
+      {"message_id":"msg-remote","sender_id":"user-b","target":{"kind":"DIRECT","user_id":"user-a"},"conversation_kind":"DIRECT","conversation_peer_id":"user-b","text":"Hello","server_time":"2026-11-06T10:00:00Z"}
     ],
     "recent_outbound": [
       {"message_id":"msg-local","target":{"kind":"DIRECT","user_id":"user-b"},"text":"Hi","status":"FAILED","error_code":"SESSION_EXPIRED"}
@@ -151,8 +161,11 @@ isolation/cleanup policy before sharing one agent process between users.
 
 Initial state is DISCONNECTED, current_user_id null, empty arrays and cursor
 ending `:0`. States: DISCONNECTED, CONNECTING, AUTHENTICATING, ONLINE,
-RECONNECTING, FAILED. There is currently no online_users/users/presence revision,
-nested session or messages field. `transfers: []` is an unimplemented placeholder.
+RECONNECTING, FAILED. `agent_mode` is live or mock; `session_provider_ready`
+is false when the real session provider is absent. Presence starts unavailable
+with null revision and an empty online_users array. Only trusted presence
+updates set it available. There is no nested session or messages field.
+`transfers: []` is an unimplemented placeholder.
 Outbound error_code is omitted if absent. At most 100 incoming and 256 outgoing
 records are retained. Replace the UI model on snapshot refresh.
 
@@ -199,7 +212,7 @@ client timeout comfortably above one second (e.g. six seconds).
   "data": {
     "events": [
       {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:13","type":"CONNECTION_CHANGED","timestamp":"2026-11-06T10:00:01Z","data":{"previous":"AUTHENTICATING","connection_state":"ONLINE","reason":"SESSION_READY"}},
-      {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:14","type":"MESSAGE_RECEIVED","timestamp":"2026-11-06T10:00:02Z","data":{"message_id":"msg-002","sender_id":"user-b","text":"Hello","server_time":"2026-11-06T10:00:02Z"}},
+      {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:14","type":"MESSAGE_RECEIVED","timestamp":"2026-11-06T10:00:02Z","data":{"message_id":"msg-002","sender_id":"user-b","target":{"kind":"GLOBAL"},"conversation_kind":"GLOBAL","text":"Hello","server_time":"2026-11-06T10:00:02Z"}},
       {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:15","type":"MESSAGE_STATUS_CHANGED","timestamp":"2026-11-06T10:00:03Z","data":{"message_id":"msg-001","status":"DELIVERED_TO_RECIPIENT","recipient_id":"user-b"}}
     ],
     "next_cursor": "a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:15"
@@ -207,16 +220,17 @@ client timeout comfortably above one second (e.g. six seconds).
 }
 ```
 
-These are the three currently emitted event types. Status data contains
+The bridge also emits PRESENCE_CHANGED (see the Stage-6 handoff). Status data contains
 message_id/status and optional recipient_id/error_code, no text/target. Keep
 outbound text/target from submission/snapshot. Apply the entire page, then save
 next_cursor; empty pages preserve it. Reconcile messages by ID.
 
-Incoming MESSAGE_RECEIVED/recent_received currently contain no target/channel.
-The UI cannot reliably distinguish global from direct or identify the direct
-conversation. The integrated UI shows these in aggregate Recent activity with
-an unavailable-channel label; adding target metadata requires a coordinated
-protocol/Java/UI change, not guessing from sender_id.
+Real MESSAGE_RECEIVED/recent_received now include target and conversation_kind.
+For a direct delivery target.user_id is the local recipient;
+conversation_peer_id is the authenticated sender. The UI uses sender_id as the
+direct conversation peer only after explicit DIRECT metadata is validated.
+Legacy test fixtures with no target remain in aggregate Recent activity with
+an unavailable-channel label. Real wire deliveries missing target are rejected.
 
 Mock retains 256 unified events (journal configurable 2–4096). Expired,
 foreign, malformed or future cursors return 409:
@@ -253,6 +267,7 @@ on code, not message. Retryable indicates possible recovery, not blind replay.
 | 431 | HEADERS_TOO_LARGE | false | Reduce headers/request line |
 | 501 | FILE_SERVICE_NOT_READY | false | Disable file actions until adapter exists |
 | 503 | INTERRUPTED | true | Retry poll when available |
+| 503 | SESSION_PROVIDER_NOT_READY | false | Install/configure Member 2 session provider and restart |
 | 500 | LOCAL_ERROR | false | Surface local agent error |
 
 Parsing precedes auth/routing: e.g. upload >16 KiB gets 413 before 501. Early
@@ -267,7 +282,7 @@ blocking read. 16 concurrent connections total including polls/static; excess
 gets 429. No per-client long-poll quota. Static assets ≤1 MiB, restricted names,
 only .html/.js/.css/.png/.ico/.woff2 under classpath ui/.
 
-## File/presence proposal — not frozen or implemented
+## File proposal — not frozen or implemented
 
 Every recognized file endpoint currently returns this exact HTTP 501 after
 framing/auth validation:
@@ -336,9 +351,10 @@ header; never put token in query strings. Success serves raw bytes with a safe
 agent-generated Content-Disposition filename, not JSON. Current adapter has
 no binary download implementation and returns 501.
 
-Proposed PRESENCE_CHANGED data:
-`{"revision":1,"users":[{"user_id":"user-b"}]}`, requiring matching state fields.
-Proposed ERROR data:
+Implemented PRESENCE_CHANGED data:
+`{"revision":1,"available":true,"users":[{"user_id":"user-b","display_name":"User B","status":"ONLINE"}]}`.
+Session loss emits available false with an empty list; see Stage-6 handoff.
+Proposed generic ERROR data:
 `{"code":"REMOTE_FAILED","message":"Remote operation failed.","retryable":false}`.
-Neither event is emitted today. File/presence schemas and limits require owner
-agreement and executable tests before the full contract can be called frozen.
+The generic ERROR event is not emitted today. File schemas and limits still
+require Member 4 agreement and executable file-service tests.

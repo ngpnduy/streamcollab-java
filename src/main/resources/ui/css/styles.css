@@ -70,6 +70,7 @@ input, select { width: 100%; margin: 7px 0 15px; padding: 11px 13px; border: 1px
 .transfer-actions button { padding: 7px 10px; font-size: 11px; }
 .error { max-width: 620px; margin: 16px auto 0; color: #a33e36; text-align: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.file-form:has(#file:focus-visible) .file-picker { outline: 3px solid #f3b49f; outline-offset: 2px; }
 @media (max-width: 1000px) {
   #workspace:not([hidden]) { grid-template-columns: 1fr; }
   .people-list { display: flex; flex-wrap: wrap; gap: 8px 24px; }

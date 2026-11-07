@@ -1,5 +1,11 @@
 # Member 5 UI/API handoff — 2026-11-06
 
+Stage-6 update (2026-11-07): the historical findings below describe the earlier
+mock integration. Incoming target metadata and a trusted presence dispatcher
+are now implemented; see [new handoff](member3-stage6-client-agent.md) and
+[verification](test-results/member3-stage6.md). Member 2 production provider and
+Member 4 file service remain absent.
+
 ## Source and scope
 
 UI supplied in `streamcollab-java-main.zip`; archive comment identifies

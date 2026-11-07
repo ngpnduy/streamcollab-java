@@ -2,6 +2,7 @@
 
 const byId = id => document.getElementById(id);
 const busyButtons = new WeakSet();
+let retryCommand, historyUser;
 
 function element(tag, text, className) {
   const item = document.createElement(tag);
@@ -15,7 +16,13 @@ async function whileBusy(button, task) {
   busyButtons.add(button);
   button.disabled = true;
   byId('error').textContent = '';
-  try { await task(); } catch (error) { byId('error').textContent = error.message; } finally {
+  try { await task(); } catch (error) {
+    const alert = byId('error');
+    (button.closest('form') || button.parentElement).after(alert);
+    alert.textContent = error.message;
+    alert.tabIndex = -1;
+    alert.focus();
+  } finally {
     busyButtons.delete(button);
     button.disabled = button === byId('chat').querySelector('button') && uiState.connection !== 'ONLINE';
   }
@@ -28,16 +35,16 @@ function userName(userId) {
 const selectedTarget = () => byId('target').value === '__direct__' ? byId('direct-user').value.trim() : byId('target').value;
 
 function renderPeople() {
-  byId('online-count').textContent = api.mode === 'agent' ? 'Unavailable' : uiState.users.length;
+  byId('online-count').textContent = api.mode === 'agent' && !uiState.presenceAvailable ? 'Unavailable' : uiState.users.length;
   const people = uiState.users.map(user => {
     const person = element('div', '', 'person');
     const details = element('span', user.name);
-    details.append(element('small', 'Online'));
+    details.append(element('small', user.status || 'Online'));
     person.append(element('span', user.name.charAt(0).toUpperCase(), 'avatar'), details);
     return person;
   });
   byId('users').replaceChildren(...people);
-  if (api.mode === 'agent') byId('users').append(element('p', 'Presence is not supplied by this agent. Enter a user ID to send directly.', 'helper'));
+  if (api.mode === 'agent' && !uiState.presenceAvailable) byId('users').append(element('p', 'The people list is not available yet. You can still send a direct message using a user ID.', 'helper'));
 }
 
 function renderRecipientPicker() {
@@ -63,7 +70,7 @@ function renderMessages() {
   }
   const messages = visible.map(message => {
     const card = element('article', '', 'message');
-    const recipient = message.target ? `To ${userName(message.target)} · ` : '';
+    const recipient = message.target && !message.sender ? `To ${userName(message.target)} · ` : '';
     card.append(element('p', message.text), element('small', `${message.sender ? message.sender + ' · ' : ''}${recipient}${message.status}${message.errorCode ? ' · ' + message.errorCode : ''}`));
     return card;
   });
@@ -99,9 +106,9 @@ function renderTransfers() {
     const actions = element('div', '', 'transfer-actions');
     if (transfer.state === 'OFFERED') {
       actions.append(
-        transferButton(transfer.direction === 'SEND' ? 'Preview acceptance' : 'Accept', () => api.accept(transfer)),
-        transferButton('Decline', () => api.reject(transfer))
+        transferButton(transfer.direction === 'SEND' ? 'Preview acceptance' : 'Accept', () => api.accept(transfer))
       );
+      if (transfer.direction === 'RECEIVE') actions.append(transferButton('Decline', () => api.reject(transfer)));
     }
     if (['OFFERED', 'TRANSFERRING', 'VERIFYING'].includes(transfer.state)) {
       actions.append(transferButton('Cancel', () => api.cancel(transfer)));
@@ -116,6 +123,15 @@ function renderTransfers() {
 }
 
 function render() {
+  if (uiState.user && historyUser && uiState.user !== historyUser) {
+    byId('text').value = ''; byId('direct-user').value = ''; byId('target').value = '';
+    retryCommand = undefined;
+  }
+  if (uiState.user) historyUser = uiState.user;
+  if (api.mode === 'agent') byId('mode-note').textContent = uiState.simulated
+    ? 'Development mock: login and chat receipts are simulated.'
+    : uiState.sessionProviderReady === false ? 'Server login is not configured for this agent yet.'
+    : 'Chat uses the configured Java session. File sharing is not available yet.';
   byId('connection').classList.toggle('online', uiState.connection === 'ONLINE');
   byId('connection').lastChild.textContent = ` ${presentation.connectionLabel(uiState.connection)}`;
   byId('login-panel').hidden = Boolean(uiState.user);
@@ -143,7 +159,6 @@ byId('login').onsubmit = event => {
     } finally { byId('password').value = ''; }
   });
 };
-let retryCommand;
 byId('chat').onsubmit = event => {
   event.preventDefault();
   const text = byId('text').value.trim();
@@ -164,10 +179,13 @@ byId('file-form').onsubmit = event => {
 };
 byId('incoming').onclick = event => whileBusy(event.target, () => api.incoming());
 byId('reconnect').onclick = event => whileBusy(event.target, () => api.reconnect());
-byId('logout').onclick = event => whileBusy(event.target, async () => { await api.logout(); retryCommand = undefined; });
+byId('logout').onclick = event => whileBusy(event.target, async () => {
+  await api.logout(); retryCommand = undefined; byId('text').value = ''; byId('direct-user').value = '';
+});
 if (api.mode === 'preview') {
   byId('mode-title').textContent = 'Preview mode';
-  byId('mode-note').textContent = 'In-memory sample data. No Java calls or real file transfers.';
+  byId('mode-note').textContent = 'Try the screens with sample data. Messages and files stay in this preview.';
+  byId('login-panel').querySelector('h1').textContent = 'Try StreamCollab';
   byId('login-description').textContent = 'Use any display name to explore the interface.';
   byId('server-fields').hidden = true;
   for (const input of byId('server-fields').querySelectorAll('input')) input.disabled = true;
@@ -176,7 +194,7 @@ if (api.mode === 'preview') {
   byId('incoming').hidden = true;
   byId('reconnect').textContent = 'Refresh agent state';
   for (const input of byId('file-form').querySelectorAll('input, button')) input.disabled = true;
-  document.querySelector('.files-panel .helper').textContent = 'FILE_SERVICE_NOT_READY: file actions are unavailable in the Java bridge.';
+  document.querySelector('.files-panel .helper').textContent = 'File sharing is not available yet. You can still send messages.';
 }
 render();
 api.start().catch(error => { byId('error').textContent = error.message; });

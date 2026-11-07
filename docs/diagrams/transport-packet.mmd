@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Writing: pacing budget and credit
+    Writing --> EarlyAck: ACK arrives before I/O result
+    EarlyAck --> Acknowledged: successful I/O result
+    Writing --> InFlight: successful I/O result
+    Writing --> Failed: socket error
+    InFlight --> Acknowledged: ACK covers packet
+    InFlight --> RetryQueued: RTO expires
+    RetryQueued --> Acknowledged: late ACK cancels retry
+    RetryQueued --> Writing: new packet number, same fragment
+    Acknowledged --> [*]
+    Failed --> [*]

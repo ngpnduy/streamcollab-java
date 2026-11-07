@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Opening: bind verified session and allocate ID
+    Opening --> Active: peer installs stream and ACKs OPEN
+    Active --> Active: accept fragments and deliver contiguous messages
+    Active --> Closing: closeStream cancels outstanding sends
+    Closing --> Closed: peer applies CLOSE and ACKs
+    Active --> Resetting: deadline or retry limit or write error
+    Resetting --> Closed: peer applies RESET and ACKs
+    Closed --> [*]

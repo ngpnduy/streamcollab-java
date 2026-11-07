@@ -86,7 +86,9 @@ public class LoopbackHttpBridgeSmokeTest {
             status(request(http,base,"GET","/api/uploads",null,token,null),404);
             status(request(http,base,"POST","/api/uploads","{}",token,null),501);
             status(request(http,base,"GET","/api/transfers/a/download",null,token,null),501);
-            status(request(http,base,"GET","/",null,token,null),404);
+            // Maven packages the UI, while the bridge-only smoke runner omits resources.
+            boolean uiPackaged = LoopbackHttpBridgeSmokeTest.class.getResource("/ui/index.html") != null;
+            status(request(http,base,"GET","/",null,token,null),uiPackaged ? 200 : 404);
             status(request(http,base,"GET","/api/does-not-exist",null,token,null),404);
             statusRaw(server.port(),"GET /api/state HTTP/1.1\r\nHost: attacker.com\r\nX-Agent-Token: "+token+"\r\n\r\n",403);
             statusRaw(server.port(),"GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:"+server.port()+"\r\nX-Agent-Token: "+token+"\r\nTransfer-Encoding: chunked\r\n\r\n",400);
