@@ -43,7 +43,7 @@ function renderPeople() {
     return person;
   });
   byId('users').replaceChildren(...people);
-  if (api.mode === 'agent') byId('users').append(element('p', 'Presence is not supplied by this agent. Enter a user ID to send directly.', 'helper'));
+  if (api.mode === 'agent') byId('users').append(element('p', 'The people list is not available yet. You can still send a direct message using a user ID.', 'helper'));
 }
 
 function renderRecipientPicker() {
@@ -173,7 +173,8 @@ byId('reconnect').onclick = event => whileBusy(event.target, () => api.reconnect
 byId('logout').onclick = event => whileBusy(event.target, async () => { await api.logout(); retryCommand = undefined; });
 if (api.mode === 'preview') {
   byId('mode-title').textContent = 'Preview mode';
-  byId('mode-note').textContent = 'In-memory sample data. No Java calls or real file transfers.';
+  byId('mode-note').textContent = 'Try the screens with sample data. Messages and files stay in this preview.';
+  byId('login-panel').querySelector('h1').textContent = 'Try StreamCollab';
   byId('login-description').textContent = 'Use any display name to explore the interface.';
   byId('server-fields').hidden = true;
   for (const input of byId('server-fields').querySelectorAll('input')) input.disabled = true;
@@ -182,7 +183,7 @@ if (api.mode === 'preview') {
   byId('incoming').hidden = true;
   byId('reconnect').textContent = 'Refresh agent state';
   for (const input of byId('file-form').querySelectorAll('input, button')) input.disabled = true;
-  document.querySelector('.files-panel .helper').textContent = 'FILE_SERVICE_NOT_READY: file actions are unavailable in the Java bridge.';
+  document.querySelector('.files-panel .helper').textContent = 'File sharing is not available yet. You can still send messages.';
 }
 render();
 api.start().catch(error => { byId('error').textContent = error.message; });
