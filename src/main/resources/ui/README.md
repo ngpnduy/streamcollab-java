@@ -1,11 +1,40 @@
-# Member 5 UI preview
+# Member 5 UI and Java integration
 
-Open `index.html` in a modern browser. No Java server or dependencies are required. Use any display name; do not enter real credentials.
+Run from the repository root with JDK 21:
 
-Try global/direct chat, repeated Send clicks, outgoing file offers, incoming sample offers, reject/cancel, verification and reconnect during a transfer. Completed incoming mock files download a small generated text fixture, not a remotely received file. Selected outgoing file contents are not read or transmitted.
+```sh
+bash scripts/run-mock-agent.sh
+```
 
-`state.js` owns UI state; `api.js` is an in-memory asynchronous adapter; `presentation.js` turns technical states into readable copy; `app.js` renders text safely and binds controls. The adapter is not a finalized HTTP schema. Integrate the actual endpoints, token bootstrap, snapshot and event cursor recovery after Member 3 approves the full contract. No network reliability or encryption lives in the browser.
+Open the private URL printed by the launcher. The UI reads the token fragment,
+removes it from history, and calls the same-origin Java bridge for login, state,
+messages and event polling. Refresh requires reopening that private URL. Use
+fictional credentials with the development mock; it performs no real TLS/UDP
+or remote authentication. The mock generates simulated chat receipts.
 
-Run the small copy test with `node --test src/test/js/member5-ui-copy.test.js` from the repository root.
+For the separate in-memory preview open `http://127.0.0.1:<port>/#preview=1`,
+or follow the preview link on the login screen. Preview mode uses fictional
+people and timer-driven file states; no selected file bytes are transmitted.
+Completed incoming preview files download a generated sample, not a received
+remote file. No fallback to preview occurs when agent authentication fails.
 
-Limitations: no real authentication, HTTP, UDP, checksums, cross-client delivery, upload staging or event retention. Mock progress/completion does not prove file integrity. Application tests and browser acceptance are not yet recorded as passing.
+`state.js` holds UI state; `preview-api.js` contains the original preview;
+`api.js` bootstraps the token and adapts HTTP snapshots/events;
+`presentation.js` supplies labels/filtering; `app.js` renders text and controls.
+
+Java bridge limitations are visible: presence is unavailable, direct chat uses
+an exact user ID entered by the user, and file controls are disabled because
+file endpoints return 501. Incoming deliveries lack channel/target metadata,
+so they appear only in aggregate Recent activity, without guessing a direct
+conversation. Real incoming conversation routing requires an API extension.
+
+Tests (Node.js required):
+
+```sh
+node --test src/test/js/member5-agent-api.test.js src/test/js/member5-ui-copy.test.js
+bash scripts/test-member3-stage5.sh
+```
+
+See [API contract](../../../../docs/local-http-api.md) and
+[review/evidence](../../../../docs/member5-ui-api-review.md). Passing mock tests
+is not evidence of real server authentication, peer delivery or file integrity.

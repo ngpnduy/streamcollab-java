@@ -1,105 +1,135 @@
 'use strict';
 
-// In-memory adapter for UI development. Member 3's Java client will replace it.
+// Preview is explicit; never silently fall back after an authentication failure.
 window.api = (() => {
-  let session = 0;
-  let transferId = 0;
-  const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-  const refresh = () => updateState({});
-
-  function requireConnection() {
-    if (uiState.connection !== 'ONLINE') throw new Error('Please wait until you are back online.');
+  window.addEventListener('hashchange', () => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    if (params.has('agent_token') || params.has('preview')) location.reload();
+  });
+  if (new URLSearchParams(location.hash.slice(1)).get('preview') === '1') {
+    history.replaceState(null, '', location.pathname + '#preview=1');
+    return { ...window.previewApi, mode: 'preview', start: async () => {} };
   }
+  const token = new URLSearchParams(location.hash.slice(1)).get('agent_token');
+  history.replaceState(null, '', location.pathname);
+  let generation = 0;
+  let controller;
+  let cursor;
+  const pending = new Map();
+  const labels = {PENDING: 'Sending…', ACCEPTED_BY_SERVER: 'Accepted by server',
+    DELIVERED_TO_RECIPIENT: 'Delivered', FAILED: 'Failed'};
 
-  async function runTransfer(transfer) {
-    const currentSession = session;
-    for (const progress of [25, 50, 75, 100]) {
-      await wait(450);
-      if (currentSession !== session || transfer.state !== 'TRANSFERRING') return;
-      transfer.progress = progress;
-      refresh();
+  async function request(path, body, signal) {
+    if (!token) throw new Error('Open the private launch URL printed by the Java agent.');
+    const response = await fetch(path, {
+      method: body === undefined ? 'GET' : 'POST', credentials: 'omit', signal,
+      headers: {'X-Agent-Token': token, ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
+      ...(body === undefined ? {} : {body: JSON.stringify(body)})
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      const error = new Error(`${result.error?.code || response.status}: ${result.error?.message || 'Agent request failed'}`);
+      error.code = result.error?.code;
+      error.status = response.status;
+      throw error;
     }
-    transfer.state = 'VERIFYING';
-    refresh();
-    await wait(700);
-    if (currentSession === session && transfer.state === 'VERIFYING') {
-      transfer.state = 'COMPLETED';
-      refresh();
+    return result.data;
+  }
+  const outbound = message => ({id: message.message_id, text: message.text,
+    target: message.target.kind === 'DIRECT' ? message.target.user_id : '',
+    status: labels[message.status] || message.status, errorCode: message.error_code});
+  const incoming = message => ({id: message.message_id, text: message.text,
+    target: null, sender: message.sender_id, status: 'Received · channel unavailable'});
+  function stop() { generation++; controller?.abort(); }
+  async function snapshot(signal) {
+    const state = await request('/api/state', undefined, signal);
+    if (signal.aborted) return;
+    cursor = state.cursor;
+    const messages = [...state.recent_received.map(incoming), ...state.recent_outbound.map(outbound)];
+    // Include commands whose HTTP admission is still being resolved across a resync.
+    for (const message of pending.values()) {
+      if (!messages.some(item => item.id === message.id)) messages.push(message);
+    }
+    updateState({connection: state.connection_state, user: state.current_user_id,
+      users: [], messages, transfers: state.transfers});
+  }
+  function apply(event) {
+    if (event.type === 'CONNECTION_CHANGED') updateState({connection: event.data.connection_state});
+    if (event.type === 'MESSAGE_RECEIVED') {
+      if (!uiState.messages.some(message => message.id === event.data.message_id))
+        uiState.messages.push(incoming(event.data));
+    }
+    if (event.type === 'MESSAGE_STATUS_CHANGED') {
+      const message = uiState.messages.find(item => item.id === event.data.message_id);
+      if (message) { message.status = labels[event.data.status] || event.data.status; message.errorCode = event.data.error_code; }
     }
   }
-
+  async function poll(version, signal) {
+    let needsSnapshot = false;
+    while (version === generation) {
+      try {
+        if (needsSnapshot) { await snapshot(signal); needsSnapshot = false; }
+        if (version !== generation) return;
+        const page = await request('/api/events?after=' + cursor, undefined, signal);
+        if (version !== generation) return;
+        for (const event of page.events) apply(event);
+        cursor = page.next_cursor;
+        // Connection events do not carry current_user_id. Refresh it at session boundaries.
+        if (page.events.some(event => event.type === 'CONNECTION_CHANGED')) await snapshot(signal);
+        updateState({});
+      } catch (error) {
+        if (signal.aborted || version !== generation) return;
+        if (error.code === 'RESYNC_REQUIRED') { needsSnapshot = true; continue; }
+        document.getElementById('error').textContent = error.message;
+        if (error.status === 401 || error.status === 403) return;
+        // Abort-aware backoff; a new generation never leaves a stale poll running.
+        await new Promise(resolve => {
+          const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };
+          const timer = setTimeout(done, 1000);
+          signal.addEventListener('abort', done, {once: true});
+        });
+      }
+    }
+  }
+  async function start() {
+    stop();
+    controller = new AbortController();
+    const version = generation;
+    await snapshot(controller.signal);
+    if (version === generation) poll(version, controller.signal).catch(error => {
+      if (version === generation) document.getElementById('error').textContent = error.message;
+    });
+  }
+  const unavailable = () => { throw new Error('FILE_SERVICE_NOT_READY: file transfer is not available in this Java agent.'); };
   return {
-    async login(name) {
-      const currentSession = ++session;
-      updateState({ connection: 'CONNECTING' });
-      await wait(300);
-      if (currentSession !== session) return;
-      updateState({ connection: 'AUTHENTICATING' });
-      await wait(300);
-      if (currentSession !== session) return;
-      updateState({ connection: 'ONLINE', user: name, users: [{ id: 'b', name: 'Binh' }, { id: 'c', name: 'Chi' }] });
-    },
-    logout() {
-      session++;
-      updateState({ connection: 'DISCONNECTED', user: null, users: [], messages: [], transfers: [] });
-    },
-    async reconnect() {
-      session++;
-      const terminal = ['COMPLETED', 'REJECTED', 'CANCELLED', 'FAILED'];
-      uiState.transfers.filter(item => !terminal.includes(item.state)).forEach(item => { item.state = 'FAILED'; });
-      updateState({ connection: 'RECONNECTING' });
-      const currentSession = session;
-      await wait(900);
-      if (currentSession === session) updateState({ connection: 'ONLINE' });
-    },
-    async messages({ request_id, target, text }) {
-      requireConnection();
-      if (uiState.messages.some(message => message.id === request_id)) return;
-      const message = { id: request_id, text, target, status: 'Sending…', sender: uiState.user };
-      uiState.messages.push(message);
-      refresh();
-      const currentSession = session;
-      await wait(350);
-      if (currentSession !== session) return;
-      message.status = 'Accepted by server';
-      refresh();
-      if (target) {
-        await wait(400);
-        if (currentSession !== session) return;
-        message.status = 'Delivered';
-        refresh();
+    mode: 'agent', start,
+    async login(credentials) { await request('/api/login', credentials); await start(); },
+    async logout() { stop(); await request('/api/logout', {}); pending.clear(); await start(); },
+    async messages(command) {
+      if (uiState.connection !== 'ONLINE') throw new Error('Wait until the agent is online.');
+      let message = pending.get(command.request_id);
+      if (!message) {
+        message = {id: command.request_id, target: command.target, text: command.text, status: 'Submitting…'};
+        pending.set(command.request_id, message);
+        uiState.messages.push(message);
+      }
+      updateState({});
+      try {
+        const result = await request('/api/messages', {...command,
+          target: command.target ? {kind: 'DIRECT', user_id: command.target} : {kind: 'GLOBAL'}});
+        message.id = result.message_id;
+        pending.delete(command.request_id);
+        // The poll may have consumed status events before the admission response arrived.
+        await start();
+      } catch (error) {
+        message.status = 'Submission uncertain — retry with the same request ID';
+        if (error.status) { pending.delete(command.request_id); message.status = 'Rejected'; }
+        updateState({});
+        throw error;
       }
     },
-    transfers(file, target) {
-      requireConnection();
-      if (!target) throw new Error('Choose a person before sharing a file.');
-      const recipient = uiState.users.find(user => user.id === target);
-      uiState.transfers.push({ id: ++transferId, name: file.name, state: 'OFFERED', progress: 0, direction: 'SEND', recipientName: recipient?.name });
-      refresh();
-    },
-    incoming() {
-      requireConnection();
-      uiState.transfers.push({ id: ++transferId, name: 'project-notes.txt', state: 'OFFERED', progress: 0, direction: 'RECEIVE' });
-      refresh();
-    },
-    accept(transfer) {
-      requireConnection();
-      if (transfer.state !== 'OFFERED') return;
-      transfer.state = 'TRANSFERRING';
-      refresh();
-      runTransfer(transfer);
-    },
-    cancel(transfer) {
-      if (!['COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'].includes(transfer.state)) {
-        transfer.state = 'CANCELLED';
-        refresh();
-      }
-    },
-    reject(transfer) {
-      if (transfer.state === 'OFFERED') {
-        transfer.state = 'REJECTED';
-        refresh();
-      }
-    }
+    transfers: unavailable, incoming: unavailable, accept: unavailable,
+    reject: unavailable, cancel: unavailable,
+    reconnect() { return start(); }
   };
 })();

@@ -1,90 +1,344 @@
 # Local HTTP API
 
-Owners: Members 3 and 5. The browser talks only to the agent on loopback. Application state is asynchronous even though local HTTP requests use request/response semantics.
+Owners: Members 3/5; file adapter: Member 4. Implemented contract verified against
+Stage-5 Java bridge (`6d34fe8`). Examples below describe current code; file and
+presence proposals are explicitly separate and require owner agreement.
 
-### 5.7 Browser UI ↔ local HTTP bridge
+## Java mock available now
 
-| Method | Endpoint | Contract |
+Requires JDK 21; no Maven or external dependencies:
+
+```sh
+bash scripts/run-mock-agent.sh
+# Optional fixed port:
+bash scripts/run-mock-agent.sh 8765
+```
+
+Open the private fragment URL printed by the trusted local launcher. Do not
+share it or capture it in reports. Stop with Ctrl-C. Package UI files under
+`src/main/resources/ui/` (index.html plus external JS/CSS); the launch script
+includes that directory. Without assets, `/` returns 404 but APIs still work.
+A separate frontend dev origin is not supported.
+
+The supplied Member 5 UI is now packaged in that directory. The default mode
+uses this Java bridge for login/chat/state/events; `/#preview=1` explicitly
+selects the separate original in-memory preview. File controls are disabled in
+agent mode. Presence is unavailable and direct sends use an entered user ID.
+See [UI review and verification](member5-ui-api-review.md).
+
+`org.streamcollab.dev.MockAgent` accepts any schema-valid credentials, ignores
+the remote host, emits CONNECTING → AUTHENTICATING → ONLINE synchronously, and
+returns ONLINE in login's 202 response. After 250 ms chat gets simulated server
+acceptance; direct chat also gets simulated recipient delivery. No actual TLS,
+UDP, accounts, incoming messages, presence or file service is exercised. Do not
+use this fixture as the real Client Agent or claim its results as E2E evidence.
+
+## Common rules
+
+Base: `http://127.0.0.1:<port>`. All APIs, including login and future download,
+require `X-Agent-Token`. This local token is separate from account credentials.
+Success is `{"data":...}`; errors are
+`{"error":{"code":"...","message":"...","retryable":false}}`.
+Command POSTs use exactly `Content-Type: application/json`, UTF-8, and object
+bodies with only documented keys. Currently `application/json; charset=utf-8`
+is rejected (415). IDs and cursors are opaque strings.
+
+| Method | Endpoint | Current response |
 |---|---|---|
-| POST | `/api/login` | `{server_host, server_tcp_port, username, password}`; returns user/session state, never UDP keys |
-| POST | `/api/logout` | Ends the active session and cancels pending work |
-| GET | `/api/state` | Consistent snapshot plus event cursor |
-| POST | `/api/messages` | `{request_id, target, text}`; returns HTTP 202 and `message_id` |
-| POST | `/api/uploads` | Raw file bytes with declared size; returns `upload_id` after local staging |
-| POST | `/api/transfers` | `{request_id, upload_id, recipient_id, filename}`; returns HTTP 202 and `transfer_id` |
-| POST | `/api/transfers/{id}/accept` | Accepts into the configured safe download directory |
-| POST | `/api/transfers/{id}/reject` | Rejects an incoming offer |
-| POST | `/api/transfers/{id}/cancel` | Cancels an active transfer |
-| GET | `/api/events?after={cursor}` | Bounded long poll; returns events and next cursor |
-| GET | `/api/transfers/{id}/download` | Serves only a completed, verified received file |
+| POST | `/api/login` | 202 admission |
+| POST | `/api/logout` | 200 |
+| GET | `/api/state` | 200 snapshot + cursor |
+| POST | `/api/messages` | 202 admission + message ID |
+| GET | `/api/events?after=<cursor>` | 200 bounded long poll |
+| POST | `/api/uploads`, `/api/transfers` | 501 FILE_SERVICE_NOT_READY |
+| POST | `/api/transfers/{id}/accept`, `/reject`, `/cancel` | 501 FILE_SERVICE_NOT_READY |
+| GET | `/api/transfers/{id}/download` | 501 FILE_SERVICE_NOT_READY |
 
-All JSON responses use `{data: ...}` or `{error: {code, message, retryable}}`. Suggested status mapping: 400 invalid input, 401 unauthenticated, 404 unknown ID, 409 invalid state, 413 size limit, 429 backpressure, 500 unexpected local error. Remote transfer failures after HTTP 202 arrive as events.
+File route IDs match `[A-Za-z0-9_-]{1,128}`. Unknown route/method combinations
+return 404; methods other than GET/POST fail parsing with 400. HTTP 202 never
+means remote delivery or verified completion.
 
-Members 3 and 5 freeze exact request/response examples, upload headers, token bootstrap, and HTTP framing behavior in `docs/local-http-api.md` before integration. Avoid implementing a general-purpose HTTP server; support a small, bounded documented subset with strict parsing.
+## Browser receives X-Agent-Token
 
-```text
-Event = {cursor, type, timestamp, data}
+The trusted launcher calls `LoopbackHttpBridge.launchUri()` to obtain
+`http://127.0.0.1:<port>/#agent_token=<token>`. Fragment is not sent in HTTP.
+Token is random (256 bits), instance-scoped, unchanged across logout/login,
+and replaced on agent restart. No API reveals it. External same-origin JS:
 
-type = CONNECTION_CHANGED | PRESENCE_CHANGED
-     | MESSAGE_RECEIVED | MESSAGE_STATUS_CHANGED
-     | FILE_OFFERED | TRANSFER_PROGRESS | TRANSFER_STATE_CHANGED | ERROR
-
-connection_state = DISCONNECTED | CONNECTING | AUTHENTICATING
-                 | ONLINE | RECONNECTING | FAILED
+```js
+const agentToken = new URLSearchParams(location.hash.slice(1)).get('agent_token');
+history.replaceState(null, '', location.pathname); // remove secret immediately
+if (!agentToken) throw new Error('Open the private URL from the local launcher.');
+async function agentFetch(path, {method = 'GET', body} = {}) {
+  const response = await fetch(path, {
+    method, credentials: 'omit',
+    headers: {
+      'X-Agent-Token': agentToken,
+      ...(body === undefined ? {} : {'Content-Type': 'application/json'})
+    },
+    ...(body === undefined ? {} : {body: JSON.stringify(body)})
+  });
+  return {status: response.status, body: await response.json()};
+}
 ```
 
-`GET /api/state` includes connection state, current user, online users, bounded recent chat/status state, active/recent transfers, and a cursor captured consistently with that snapshot. The UI applies only events after that cursor. An expired or invalid cursor returns `RESYNC_REQUIRED`; the UI refetches the snapshot. Events are retained in a bounded buffer, not indefinitely.
+Keep token in memory only, never localStorage/sessionStorage/cookies, query
+strings, logs or remote requests. Refresh after fragment removal needs the
+private launch URL again. Browser supplies Host/Origin/Content-Length; do not
+set them in fetch. Host must equal `127.0.0.1:<port>`; any Origin must equal
+`http://127.0.0.1:<port>`. No localhost alias, file://, permissive CORS or foreign
+frontend port. Static requests enforce Host/Origin but need no token. CSP
+requires external same-origin JS/CSS and same-origin connections; no inline JS.
+Render messages and filenames via textContent.
 
-Repeated command requests with the same `request_id` return the original operation ID within the documented bounded deduplication window. Member 3 defines that window; the UI must not assume unlimited exactly-once behavior across reconnects or process restarts.
+## Exact login/logout examples
 
-## Examples
+`POST /api/login`:
 
-Send a direct message:
-
-```http
-POST /api/messages HTTP/1.1
-Content-Type: application/json
-X-Agent-Token: <local-token>
+```json
+{"server_host":"localhost","server_tcp_port":9000,"username":"user-a","password":"example-only"}
 ```
+
+Host: nonblank ≤253 Java characters; port: integer 1–65535; username: nonblank
+≤128 characters; password: nonempty ≤1024 characters. Only these keys allowed.
+Requires DISCONNECTED, otherwise 409 INVALID_STATE. Example 202 in a real agent:
+
+```json
+{"data":{"accepted":true,"connection_state":"CONNECTING"}}
+```
+
+The returned state is the actual gateway state at response time, so it may
+already be ONLINE in the mock. Real login is asynchronous: wait for connection
+events/state; TLS authentication and UDP binding must succeed before ONLINE.
+Asynchronous failures require gateway failure transitions with a reason, not
+an assumed second HTTP response. The mock does not test invalid accounts.
+
+`POST /api/logout`, body `{}`, 200:
+
+```json
+{"data":{"connection_state":"DISCONNECTED"}}
+```
+
+Pending chat becomes FAILED/SESSION_EXPIRED; dedup is cleared; no auto-replay.
+Recent chat remains in snapshots. Local token remains valid. File cleanup is
+not implemented because the file adapter is absent. No passwords or UDP keys
+appear in responses or events.
+
+Current history is not partitioned by account; logout does not clear retained
+chat records in ChatService. A real multi-account UI requires an agreed history
+isolation/cleanup policy before sharing one agent process between users.
+
+## Exact state example
+
+`GET /api/state`, 200:
+
+```json
+{
+  "data": {
+    "connection_state": "ONLINE",
+    "current_user_id": "user-a",
+    "recent_received": [
+      {"message_id":"msg-remote","sender_id":"user-b","text":"Hello","server_time":"2026-11-06T10:00:00Z"}
+    ],
+    "recent_outbound": [
+      {"message_id":"msg-local","target":{"kind":"DIRECT","user_id":"user-b"},"text":"Hi","status":"FAILED","error_code":"SESSION_EXPIRED"}
+    ],
+    "transfers": [],
+    "cursor": "a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:12"
+  }
+}
+```
+
+Initial state is DISCONNECTED, current_user_id null, empty arrays and cursor
+ending `:0`. States: DISCONNECTED, CONNECTING, AUTHENTICATING, ONLINE,
+RECONNECTING, FAILED. There is currently no online_users/users/presence revision,
+nested session or messages field. `transfers: []` is an unimplemented placeholder.
+Outbound error_code is omitted if absent. At most 100 incoming and 256 outgoing
+records are retained. Replace the UI model on snapshot refresh.
+
+## Exact message examples and dedup window
+
+`POST /api/messages`:
 
 ```json
 {"request_id":"req-001","target":{"kind":"DIRECT","user_id":"user-b"},"text":"Hello"}
 ```
 
-HTTP 202:
+Global target is exactly `{"kind":"GLOBAL"}`. Request ID/direct user ID must be
+nonblank, ≤128 characters, no ISO controls. Text: nonblank, ≤4096 UTF-8 bytes
+(and ≤4096 Java characters). 202:
 
 ```json
 {"data":{"message_id":"msg-001"}}
 ```
 
-An application status event inside the long-poll event list:
+Same retained request_id + same payload returns original ID; different payload
+returns 400 INVALID_REQUEST. Dedup is capacity-based, not a time guarantee:
+≤256 outgoing records, terminal records evicted when new work needs capacity;
+≤64 in flight. Session end/restart/eviction loses dedup. A retained duplicate
+may return its old ID even while offline; new offline sends get SESSION_EXPIRED.
+Keep the request ID for a retry of one command; use a new ID for a new send.
+Do not automatically replay ambiguous work after losing the dedup window.
+
+Statuses: PENDING, ACCEPTED_BY_SERVER, DELIVERED_TO_RECIPIENT, FAILED. Transport
+completion does not imply application acceptance. Global chat ends at server
+acceptance; direct chat may reach recipient delivery. Neither means read.
+Failures after 202 arrive as status events (e.g. error_code REMOTE_FAILED).
+
+## Exact events and RESYNC_REQUIRED
+
+Fetch state first, then poll after its cursor. The current parser rejects `%`
+in request targets: pass the returned UUID/colon cursor literally using
+`'/api/events?after=' + cursor`, not encodeURIComponent or URLSearchParams.
+No extra query parameters. One poll per UI; waits up to about one second,
+≤128 ordered events per page, 200 empty events on normal timeout. Use an HTTP
+client timeout comfortably above one second (e.g. six seconds).
 
 ```json
-{"cursor":"12","type":"MESSAGE_STATUS_CHANGED","timestamp":"2026-10-28T02:00:00Z","data":{"message_id":"msg-001","recipient_id":"user-b","status":"DELIVERED_TO_RECIPIENT"}}
+{
+  "data": {
+    "events": [
+      {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:13","type":"CONNECTION_CHANGED","timestamp":"2026-11-06T10:00:01Z","data":{"previous":"AUTHENTICATING","connection_state":"ONLINE","reason":"SESSION_READY"}},
+      {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:14","type":"MESSAGE_RECEIVED","timestamp":"2026-11-06T10:00:02Z","data":{"message_id":"msg-002","sender_id":"user-b","text":"Hello","server_time":"2026-11-06T10:00:02Z"}},
+      {"cursor":"a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:15","type":"MESSAGE_STATUS_CHANGED","timestamp":"2026-11-06T10:00:03Z","data":{"message_id":"msg-001","status":"DELIVERED_TO_RECIPIENT","recipient_id":"user-b"}}
+    ],
+    "next_cursor": "a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:15"
+  }
+}
 ```
 
-Long poll response shape:
+These are the three currently emitted event types. Status data contains
+message_id/status and optional recipient_id/error_code, no text/target. Keep
+outbound text/target from submission/snapshot. Apply the entire page, then save
+next_cursor; empty pages preserve it. Reconcile messages by ID.
+
+Incoming MESSAGE_RECEIVED/recent_received currently contain no target/channel.
+The UI cannot reliably distinguish global from direct or identify the direct
+conversation. The integrated UI shows these in aggregate Recent activity with
+an unavailable-channel label; adding target metadata requires a coordinated
+protocol/Java/UI change, not guessing from sender_id.
+
+Mock retains 256 unified events (journal configurable 2–4096). Expired,
+foreign, malformed or future cursors return 409:
 
 ```json
-{"data":{"events":[],"next_cursor":"12"}}
+{"error":{"code":"RESYNC_REQUIRED","message":"resync required","retryable":true}}
 ```
 
-A normal timeout returns an empty event list with the current cursor, not an error. Keep cursor representation opaque/string-valued; an agent restart invalidates old cursors. The event buffer and snapshot must share one ordered state boundary so UI recovery cannot lose events between snapshot and subscription.
+Stop the old polling loop, fetch `/api/state`, replace model/cursor atomically,
+then start one new loop. Discard late old responses using a UI generation or
+AbortController. Do not retry the old cursor or resend commands during resync.
+Agent restart and upstream chat journal overflow also invalidate cursors.
+Snapshot and cursor share the adapter boundary to avoid recovery gaps.
 
-Error response:
+## HTTP status/error mapping and framing
+
+Message is currently lowercase code with underscores changed to spaces. Branch
+on code, not message. Retryable indicates possible recovery, not blind replay.
+
+| HTTP | Code | retryable | Action |
+|---|---|---|---|
+| 400 | INVALID_REQUEST | false | Fix schema/input/framing or conflicting request ID |
+| 401 | UNAUTHENTICATED | false | Reopen trusted launch URL (local token wrong/missing) |
+| 401 | SESSION_EXPIRED | false | Log in again for new remote commands |
+| 403 | FORBIDDEN_HOST, FORBIDDEN_ORIGIN | false | Use exact local origin |
+| 404 | NOT_FOUND | false | Fix route or missing static asset |
+| 409 | INVALID_STATE | false | Refresh state/logout before new login |
+| 409 | RESYNC_REQUIRED | true | Fetch snapshot, restart polling |
+| 409 | PROTOCOL_ERROR | true | Inspect integration; do not blindly resend |
+| 411 | LENGTH_REQUIRED | false | POST requires Content-Length |
+| 413 | SIZE_LIMIT | false | Reduce body/asset size |
+| 415 | UNSUPPORTED_MEDIA_TYPE | false | Use exact application/json |
+| 429 | BACKPRESSURE | true | Back off; retain command ID within dedup window |
+| 431 | HEADERS_TOO_LARGE | false | Reduce headers/request line |
+| 501 | FILE_SERVICE_NOT_READY | false | Disable file actions until adapter exists |
+| 503 | INTERRUPTED | true | Retry poll when available |
+| 500 | LOCAL_ERROR | false | Surface local agent error |
+
+Parsing precedes auth/routing: e.g. upload >16 KiB gets 413 before 501. Early
+EOF/read timeout may close connection without JSON; handle network failures.
+HTTP/1.1, strict CRLF, one request/connection, response Connection: close and
+byte-accurate Content-Length. POST requires a single decimal Content-Length
+(no leading zeros except 0); GET bodies rejected. No Transfer-Encoding,
+Expect, Content-Encoding, Upgrade, duplicate headers, multipart or keep-alive.
+Body ≤16 KiB; headers ≤8 KiB; line <2 KiB; target ≤1024 characters; JSON nesting
+≤10, duplicate keys/malformed UTF-8 rejected. Socket read timeout 3 seconds per
+blocking read. 16 concurrent connections total including polls/static; excess
+gets 429. No per-client long-poll quota. Static assets ≤1 MiB, restricted names,
+only .html/.js/.css/.png/.ico/.woff2 under classpath ui/.
+
+## File/presence proposal — not frozen or implemented
+
+Every recognized file endpoint currently returns this exact HTTP 501 after
+framing/auth validation:
 
 ```json
-{"error":{"code":"PEER_OFFLINE","message":"The recipient is offline.","retryable":true}}
+{"error":{"code":"FILE_SERVICE_NOT_READY","message":"file service not ready","retryable":false}}
 ```
 
-A successful upload returns `{"data":{"upload_id":"upload-001"}}` after local staging. The agent computes/validates file metadata through the file service before sending an offer. The browser never supplies a trusted local filesystem path. Raw upload progress and remote transfer progress are separate phases.
+Proposed upload: POST `/api/uploads`, Content-Type application/octet-stream,
+Content-Length matching raw file bytes, X-Agent-Token required; no multipart,
+Base64 or browser filesystem path. Browser supplies length via File/Blob body.
+Proposed 200 after local staging: `{"data":{"upload_id":"upload-001"}}`.
+Current JSON body reader cannot stage real files. Member 4 must define quotas,
+upload/idle timeout, size limit, staging lifetime and cleanup before activation.
 
-## HTTP implementation boundary
+Proposed POST `/api/transfers` command and 202 response:
 
-Serve packaged static assets and only documented endpoints. The agent binds `127.0.0.1`; each instance uses its own port, token and runtime directory. API authentication is separate from remote account authentication. Browser state and logs must not contain UDP session keys.
+```json
+{"request_id":"file-req-001","upload_id":"upload-001","recipient_id":"user-b","filename":"notes.txt"}
+```
 
-Use a strict documented HTTP/1.1 subset over JDK sockets. Before implementation, Members 3/5 must specify Content-Length handling, unsupported transfer encoding behavior, header/body limits, upload timeout/quota, connection cleanup, token bootstrap and download-token behavior. Reject ambiguous framing rather than trying to repair it. Restrict static paths to packaged assets and validate Origin/Host appropriately; do not enable permissive cross-origin access.
+```json
+{"data":{"transfer_id":"transfer-001"}}
+```
 
-## Remaining schema work
+Agent derives size/hash from staged bytes, never trusts filename as a path.
+Proposed accept/reject/cancel body `{}` and 200:
 
-Define full JSON examples for login, state snapshot, file offer/progress, cancellation, logout and errors; specify whether errors are retryable and their HTTP status. Define bounds for event retention, command deduplication and pending long polls. These are implementation gates, not alternative APIs individual members may invent.
+```json
+{"data":{"transfer_id":"transfer-001","state":"ACCEPTED"}}
+```
+
+Reject/cancel return REJECTED/CANCELLED. Proposal: same terminal action is
+idempotent; incompatible terminal action gets 409 INVALID_STATE; unknown ID
+gets 404 NOT_FOUND. COMPLETED cannot be cancelled. Accept uses a configured
+safe agent directory, never a browser-supplied path. File command dedup window
+still needs Member 4 agreement; chat dedup rules do not automatically apply.
+
+Proposed transfer snapshot / FILE_OFFERED event data (zero-byte file example):
+
+```json
+{"transfer_id":"transfer-001","direction":"RECEIVE","sender_id":"user-a","recipient_id":"user-b","filename":"empty.txt","state":"OFFERED","total_bytes":0,"transferred_bytes":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","download_available":false}
+```
+
+Proposed TRANSFER_PROGRESS data for a separate 1024-byte transfer:
+
+```json
+{"transfer_id":"transfer-002","direction":"RECEIVE","total_bytes":1024,"transferred_bytes":512}
+```
+
+Proposed TRANSFER_STATE_CHANGED failure data:
+
+```json
+{"transfer_id":"transfer-002","state":"FAILED","error_code":"CHECKSUM_MISMATCH","download_available":false}
+```
+
+States follow protocol.md: OFFERED, ACCEPTED, TRANSFERRING, VERIFYING, COMPLETED,
+FAILED, CANCELLED, REJECTED. Sender progress = unique bytes acknowledged by
+server; receiver = unique bytes written locally. 100% bytes/FILE_FINISH is not
+verified completion. Download available only for verified received COMPLETED.
+
+Proposed download: same-origin fetch `/api/transfers/{id}/download` with token
+header, check HTTP status, read Blob, create temporary object URL and download
+anchor, then revoke object URL after use. Normal navigation cannot add token
+header; never put token in query strings. Success serves raw bytes with a safe
+agent-generated Content-Disposition filename, not JSON. Current adapter has
+no binary download implementation and returns 501.
+
+Proposed PRESENCE_CHANGED data:
+`{"revision":1,"users":[{"user_id":"user-b"}]}`, requiring matching state fields.
+Proposed ERROR data:
+`{"code":"REMOTE_FAILED","message":"Remote operation failed.","retryable":false}`.
+Neither event is emitted today. File/presence schemas and limits require owner
+agreement and executable tests before the full contract can be called frozen.

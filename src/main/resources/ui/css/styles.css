@@ -53,7 +53,7 @@ input, select { width: 100%; margin: 7px 0 15px; padding: 11px 13px; border: 1px
 .message p { margin: 0; white-space: pre-wrap; }
 .message small { display: block; margin-top: 5px; color: #89665a; font-size: 11px; }
 .composer { display: flex; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
-.composer input { margin: 0; }
+.composer input { margin: 0; min-width: 0; }
 .composer button { min-width: 76px; }
 .helper { margin: 13px 0 18px; color: var(--muted); font-size: 13px; }
 #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
