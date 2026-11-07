@@ -1,6 +1,6 @@
 # System architecture
 
-Owner: Member 2. Status: accepted team baseline; implementation pending.
+Owner: Member 2. Status: accepted team baseline; server implemented (see [server.md](server.md)), client/transport pending.
 
 ## Components
 
@@ -47,3 +47,7 @@ The local HTTP server binds to loopback, validates Host/Origin as applicable, an
 Heartbeat expiry marks a session offline and releases its resources. Reconnect creates a new session/key context and fails outstanding operations; automatic transfer resume is excluded. Temporary files are cleaned after cancellation/failure. A sender completes a file only after the recipient verifies size/hash and returns `FILE_COMPLETE`.
 
 No multi-server cluster, direct P2P transfer, durable chat history, or read receipts are included. Instructor clarifications remain tracked in [decisions](decisions.md).
+
+## Server internals (implemented)
+
+The server is one process with five packages: `app` (startup, TLS control listener, inbound dispatcher, transport seam), `auth`, `sessions`, `presence` and `routing`. The TLS listener runs one virtual thread per connection. Every inbound UDP message is checked (session exists, ACTIVE, from the bound endpoint) and placed on a bounded lane per (session, stream); a lane is drained in order by at most one virtual thread, so streams progress independently. `SessionManager` is the single owner of session state and notifies chat, file relay, presence and transport cleanup after releasing its lock. All queues and windows are bounded and documented in [server.md](server.md) section 8; the UDP stack plugs in through `TransportAdapter` (section 9).

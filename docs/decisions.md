@@ -14,7 +14,7 @@ Date: 2026-10-28. Coordinator: Member 2.
 | D06 | Browser UI + localhost Java HTTP agent | Accepted team interpretation. Implement a restricted HTTP subset over JDK sockets, without frameworks/WebSockets. Instructor confirmation remains open. |
 | D07 | CUBIC with pacing | Accepted target. Exact required depth needs instructor clarification. Flow control is separate; a simple window/rate limiter is only a prototype. |
 | D08 | JSSE/JCA/JCE; AES-GCM for UDP | Accepted. Standard crypto, directional session keys, authenticated headers, unique nonce per send, replay protection. Server can decrypt content. |
-| D09 | Pre-created accounts, salted password hashes | Accepted. No registration UI. Hash parameters/storage schema remain open for Members 2/3. |
+| D09 | Pre-created accounts, salted password hashes | Accepted. No registration UI. Server side resolved by Member 2: PBKDF2-HMAC-SHA256 (JDK), 210 000 iterations, 16-byte random salt, 32-byte key, stored as `pbkdf2-sha256$iter$salt$hash` in Git-ignored `config/accounts.properties` created by `AccountTool`. |
 | D10 | Development CA and explicit trust configuration | Accepted. Validate certificates and expected server identity; no trust-all fallback. |
 | D11 | HTML/CSS/plain browser JavaScript | Accepted. No frontend framework required; communicate only with the local agent. |
 | D12 | No automatic resume, persistent chat, multi-server, read receipts or group administration | Accepted baseline scope. Reconnect creates a fresh session and interrupted operations fail explicitly. |
@@ -25,13 +25,13 @@ Date: 2026-10-28. Coordinator: Member 2.
 | Item | Owners | Must be resolved before |
 |---|---|---|
 | Instructor clarification on D05/D06/D07 and permitted socket/crypto APIs | Member 2 with group | Final compliance claim; adapt affected implementation if necessary |
-| Exact JDK 21 distribution/patch and Maven 3.9 patch | Member 2 | Shared development environment setup |
-| JSON serialization and test dependency versions | Members 1/2/5 | Codec implementation and executable tests |
+| Exact JDK 21 distribution/patch and Maven 3.9 patch | Member 2 | **Proposed:** any OpenJDK 21.0.x build (server verified on 21.0.12) and Maven 3.9.x (3.9.11). Each member records `java -version` / `mvn -version` in their test evidence. |
+| JSON serialization and test dependency versions | Members 1/2/5 | **Test: resolved** — JUnit Jupiter 5.11.4 and Surefire 3.5.2 pinned in `pom.xml`. **JSON: proposed** — no runtime dependency; the server uses a small strict parser (`server.app.Json`). Member 1 may move it to `shared.protocol` or replace it; the wire format stays the same. |
 | Exact wire header offsets, type IDs, segmentation and ACK encoding | Member 1 with Members 3/4 | Production packet encoding |
-| Key installation/binding handshake, nonce layout and replay window | Members 2/3 with Member 1 | Encrypted UDP integration |
+| Key installation/binding handshake, nonce layout and replay window | Members 2/3 with Member 1 | **Binding proposed** in [server.md](server.md) sections 2-3 (32-byte `key_material` + `bind_key` in LOGIN_OK, HMAC bind proof, single-use nonces). AEAD nonce layout and replay window remain Member 3's. |
 | Congestion feedback metadata, loss/RTT rules and CUBIC parameters | Members 1/4 | Congestion implementation |
-| Account hash parameters and TLS certificate creation workflow | Members 2/3 | Authentication integration |
-| All resource caps and timeout/dedup retention limits | Relevant owners, coordinated by Member 2 | Integration beyond mocks |
+| Account hash parameters and TLS certificate creation workflow | Members 2/3 | **Server side resolved:** see D09; `scripts/gen-dev-certs` creates a dev CA, a server certificate with SAN localhost/127.0.0.1(/LAN IP) and `config/certs/client-truststore.p12`. Member 3 confirms the client trust configuration. |
+| All resource caps and timeout/dedup retention limits | Relevant owners, coordinated by Member 2 | **Server caps defined** in `config/server.example.properties` and [server.md](server.md) section 8. Transport, client, HTTP and file-service caps remain with their owners. |
 | HTTP token bootstrap, framing limits and upload quotas | Members 3/5 | Real HTTP bridge |
 
 Default ports: TCP 9000, UDP 9001, local HTTP 8080. Initial UDP payload cap is 1200 bytes including application protocol header and crypto tag. Heartbeat interval is 2000 ms and expiry is 10000 ms. Local HTTP long polling waits at most 25000 ms. These are tunable team defaults, not assignment requirements.

@@ -92,14 +92,14 @@ The binding exchange and heartbeats must not depend on a blocked file stream. Pr
 | Detail | Owner/reviewer |
 |---|---|
 | Header field widths/offsets, type/flag IDs, version negotiation | Member 1 / Member 3 |
-| TCP message length framing and maximum size | Member 1 / Member 2 |
+| TCP message length framing and maximum size | Member 1 / Member 2 — **proposed** by Member 2: uint32 big-endian length + UTF-8 JSON, max 64 KiB ([server.md](server.md) section 2) |
 | Message segmentation, stream opening/closing and ID allocation | Member 1 / Member 4 |
 | ACK ranges, ack-eliciting classification, retry timer, expiry rules | Member 1 / Member 4 |
 | Receiver credit units, accounting and blocked-peer behavior | Member 1 / Member 2 |
 | RTT/loss sample records and congestion accounting | Members 1/4 |
 | Session-key installation, nonce bytes and replay window | Member 3 / Member 1 |
-| UDP endpoint binding and endpoint change policy | Members 2/3 |
-| Routing envelope and encoded binary file metadata | Members 1/2/4 |
+| UDP endpoint binding and endpoint change policy | Members 2/3 — **proposed** in [server.md](server.md) section 3 |
+| Routing envelope and encoded binary file metadata | Members 1/2/4 — routing envelope **proposed** in [server.md](server.md) section 5 (`recipient_id` in FILE_OFFER) |
 | Numeric message/file/buffer/rate limits and counter exhaustion policy | All relevant owners |
 
 Add valid/invalid packet examples and codec fixtures after these decisions. Reject inconsistent lengths, unknown mandatory fields/types and excessive allocations before dispatching to applications. Never trust unauthenticated input to advance ACK state.
