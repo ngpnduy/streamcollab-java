@@ -71,7 +71,11 @@ public final class StreamCollabServer implements AutoCloseable {
         this.instanceId = "srv_" + Base64.getUrlEncoder().withoutPadding().encodeToString(id);
 
         this.sessions = new SessionManager(clock, random, config.sessionLimits());
-        this.outbound = new OutboundSender(transport, config.intValue("outbound_window_per_session"));
+        this.outbound = new OutboundSender(transport, config.intValue("outbound_window_per_session"),
+                config.intValue("outbound_queue_per_session"));
+        // Slow-consumer policy: a client whose reliable outbound queue overflows is disconnected,
+        // never silently skipped (it can reconnect; chat is not persistent, decision D12).
+        outbound.setOverloadHandler(s -> sessions.expire(s.sessionId(), EndReason.SLOW_CONSUMER));
         ChatRouter chat = new ChatRouter(sessions, outbound, clock, config.chatLimits());
         FileRelay files = new FileRelay(sessions, outbound, clock, config.fileLimits());
         this.router = new Router(chat, files);

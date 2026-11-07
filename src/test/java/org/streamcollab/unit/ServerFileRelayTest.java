@@ -34,9 +34,10 @@ class ServerFileRelayTest {
     private final ManualClock clock = new ManualClock();
     private final SessionManager sm = ServerTestSupport.sessionManager(clock);
     private final RecordingPort port = new RecordingPort();
-    private final OutboundSender out = new OutboundSender(port, 16);
+    private final OutboundSender out = new OutboundSender(port, 16, 16);
+    /** Relay window 12 bytes = 3 chunks of 4 bytes. */
     private final FileRelay relay = new FileRelay(sm, out, clock, new FileRelay.Limits(
-            1000, 8, 255, 2, 10, 3, 200, 60_000, 30_000, 60_000, 100));
+            1000, 8, 255, 2, 10, 12, 64, 200, 60_000, 30_000, 60_000, 100));
     private final Session alice;
     private final Session bob;
     private final Session carol;
@@ -83,6 +84,27 @@ class ServerFileRelayTest {
         relay.onCancel(alice, new FileCancel("t1", "oops"));
         assertEquals(RelayTransfer.State.COMPLETED, relay.get("t1").orElseThrow().state());
         assertTrue(port.to("bob", FileCancel.class).isEmpty());
+    }
+
+    @Test
+    void uppercaseShaFromSharedCodecIsAcceptedAndComparedCaseInsensitively() {
+        relay.onOffer(alice, new FileOffer("u1", "bob", "a.bin", 4, CHUNK, "AB".repeat(32)));
+        assertEquals("ab".repeat(32), port.to("bob", FileOfferNotice.class).get(0).sha256());
+        relay.onAccept(bob, new FileAccept("u1"));
+        relay.onChunk(alice, chunk("u1", 0, 4));
+        relay.onFinish(alice, new FileFinish("u1"));
+        relay.onComplete(bob, new FileComplete("u1", "Ab".repeat(32)));
+        assertEquals(RelayTransfer.State.COMPLETED, relay.get("u1").orElseThrow().state());
+    }
+
+    @Test
+    void relayWindowIsBoundedInBytesWhateverTheChunkSize() {
+        FileRelay.Limits l = new FileRelay.Limits(100L << 20, 65381, 255, 4, 64, 512 * 1024, 8, 1, 1, 1, 0, 0);
+        assertEquals(8, l.windowChunks(65381), "512 KiB / 64 KiB chunks = 8");
+        assertEquals(4, l.windowChunks(131_072), "bytes bound wins for big chunks");
+        assertEquals(8, l.windowChunks(1200), "message cap (transport budget) wins for small chunks");
+        assertEquals(1, new FileRelay.Limits(10, 10, 1, 1, 1, 100, 8, 1, 1, 1, 0, 0).windowChunks(1000),
+                "at least one chunk");
     }
 
     @Test

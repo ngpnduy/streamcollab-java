@@ -7,6 +7,8 @@ public enum EndReason {
     BIND_TIMEOUT(false),
     HEARTBEAT_TIMEOUT(false),
     TRANSPORT_TIMEOUT(false),
+    /** Outbound queue to this client overflowed: it cannot keep up with what it must receive. */
+    SLOW_CONSUMER(true),
     SERVER_SHUTDOWN(true);
 
     private final boolean notifyClient;

@@ -39,6 +39,7 @@ The server currently runs in *control-only* mode: the TLS handshake and login wo
 ```sh
 mvn -q compile        # compiles to target/classes
 mvn test              # server unit tests + 20-client integration test (creates throw-away certificates)
+bash scripts/test-member2-server.sh   # only the server tests
 ```
 
 ## Run the server (step by step)
@@ -87,7 +88,7 @@ cp config/server.example.properties config/local-server.properties
 copy config\server.example.properties config\local-server.properties
 ```
 
-Defaults: TCP 9000, UDP 9001, heartbeat 2 s, session timeout 10 s. Every setting is documented in the file; unknown keys are rejected.
+Defaults: TCP 9000, UDP 9001, heartbeat 2 s, session timeout 10 s. Every setting is documented in the file; unknown keys are rejected. After pulling a new version, copy the example again: an outdated local copy with a removed key fails at startup with `unknown server setting`.
 
 **5. Start the server** (keep `STREAMCOLLAB_KEYSTORE_PASSWORD` set in this terminal)
 

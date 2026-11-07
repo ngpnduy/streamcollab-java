@@ -1,29 +1,34 @@
 package org.streamcollab.server.app;
 
-import java.io.DataInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.SequenceInputStream;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import org.streamcollab.shared.protocol.ProtocolLimits;
+import org.streamcollab.shared.protocol.TcpFrames;
 
 /**
- * Framing for the TCP/TLS control channel.
+ * TLS control-channel framing, built on the shared {@link TcpFrames} (decision D13: one framing
+ * implementation for client and server).
  *
  * <pre>
- * frame = length:uint32 (big-endian, 1..max_frame_bytes) || payload: UTF-8 JSON object
+ * frame = length:uint32 (big-endian, 1..65536) || payload: UTF-8 JSON object
  * </pre>
  *
- * Length is validated before allocation, so a hostile peer cannot make the server allocate more
- * than {@code maxFrameBytes}. Invalid UTF-8 is rejected, not replaced.
+ * This wrapper adds what the server needs on top: a clean end-of-stream is reported as
+ * {@code null}, malformed/oversized/truncated frames become {@link FramingException}, an optional
+ * lower size limit, and strict UTF-8 decoding (invalid bytes are rejected, not replaced).
+ * {@code TcpFrames} validates the length before allocating.
  */
 public final class ControlFraming {
-    public static final int DEFAULT_MAX_FRAME_BYTES = 64 * 1024;
+    public static final int DEFAULT_MAX_FRAME_BYTES = ProtocolLimits.MAX_APP_MESSAGE_BYTES;
 
     private ControlFraming() {
     }
@@ -43,23 +48,23 @@ public final class ControlFraming {
      * @return the decoded JSON text, or null on clean end-of-stream before a length prefix
      */
     public static String readFrame(InputStream in, int maxFrameBytes) throws IOException {
-        DataInputStream din = in instanceof DataInputStream d ? d : new DataInputStream(in);
-        byte[] lenBytes = new byte[4];
-        int first = din.read();
+        int first = in.read();
         if (first < 0) {
             return null;
         }
-        lenBytes[0] = (byte) first;
-        din.readFully(lenBytes, 1, 3);
-        long len = Integer.toUnsignedLong(ByteBuffer.wrap(lenBytes).order(ByteOrder.BIG_ENDIAN).getInt());
-        if (len == 0 || len > maxFrameBytes) {
-            throw new FramingException("frame length " + len + " outside 1.." + maxFrameBytes);
-        }
-        byte[] payload = new byte[(int) len];
+        byte[] payload;
         try {
-            din.readFully(payload);
+            payload = TcpFrames.read(new SequenceInputStream(new ByteArrayInputStream(new byte[] {(byte) first}), in));
         } catch (EOFException e) {
             throw new FramingException("truncated frame");
+        } catch (IOException e) {
+            if (e.getClass() == IOException.class) { // TcpFrames: invalid length
+                throw new FramingException("frame length outside 1.." + ProtocolLimits.MAX_APP_MESSAGE_BYTES);
+            }
+            throw e;
+        }
+        if (payload.length > maxFrameBytes) {
+            throw new FramingException("frame length " + payload.length + " exceeds " + maxFrameBytes);
         }
         try {
             return StandardCharsets.UTF_8.newDecoder()
@@ -76,9 +81,7 @@ public final class ControlFraming {
         if (payload.length == 0 || payload.length > maxFrameBytes) {
             throw new FramingException("outgoing frame too large: " + payload.length);
         }
-        byte[] frame = ByteBuffer.allocate(4 + payload.length).order(ByteOrder.BIG_ENDIAN)
-                .putInt(payload.length).put(payload).array();
-        out.write(frame);
+        TcpFrames.write(out, payload);
         out.flush();
     }
 

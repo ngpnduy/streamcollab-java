@@ -39,10 +39,10 @@ class ServerPresenceAndDispatchTest {
     private final ManualClock clock = new ManualClock();
     private final SessionManager sm = ServerTestSupport.sessionManager(clock);
     private final RecordingPort port = new RecordingPort();
-    private final OutboundSender out = new OutboundSender(port, 64);
+    private final OutboundSender out = new OutboundSender(port, 64, 64);
     private final ChatRouter chat = new ChatRouter(sm, out, clock, new ChatRouter.Limits(4000, 15_000, 64, 64));
     private final FileRelay files = new FileRelay(sm, out, clock, new FileRelay.Limits(
-            1000, 1200, 255, 4, 64, 8, 1000, 60_000, 60_000, 60_000, 100));
+            1000, 1200, 255, 4, 64, 80, 64, 1000, 60_000, 60_000, 60_000, 100));
     private final PresenceService presence = new PresenceService(sm, out, clock, 0, 60_000);
     private final ExecutorService exec = Executors.newVirtualThreadPerTaskExecutor();
     private final InboundDispatcher dispatcher = new InboundDispatcher(sm, new Router(chat, files), presence, out,

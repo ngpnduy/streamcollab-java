@@ -22,12 +22,27 @@ public final class Messages {
     private Messages() {
     }
 
-    /** Opaque client-chosen ID: message_id, transfer_id. */
-    public static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
-    public static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
+    /**
+     * Opaque client-chosen ID (message_id, transfer_id): 1-64 of {@code [A-Za-z0-9_.-]}, e.g.
+     * {@code msg-<uuid>}. Uniqueness is required only per sending client; the server namespaces IDs
+     * where they cross users (see {@link #deliveryId}). {@code ':'} is reserved for that namespace.
+     */
+    public static final Pattern ID = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
+    /** SHA-256 as hex; accepted in either case (shared codec rule) and compared in lower case. */
+    public static final Pattern SHA256_HEX = Pattern.compile("[0-9a-fA-F]{64}");
 
     public static boolean validId(String id) {
         return id != null && ID.matcher(id).matches();
+    }
+
+    /**
+     * Server-assigned ID under which a chat message is delivered to recipients:
+     * {@code <sender_user_id>:<client message_id>}. User IDs contain no {@code ':'}, so the pair is
+     * unambiguous and two senders that pick the same local ID never collide. Recipients echo this
+     * ID in their CHAT_RECEIPT; the sender always sees its own original message_id.
+     */
+    public static String deliveryId(String senderUserId, String messageId) {
+        return senderUserId + ":" + messageId;
     }
 
     /** Client to server. */

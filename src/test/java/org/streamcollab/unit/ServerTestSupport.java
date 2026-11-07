@@ -45,17 +45,23 @@ public final class ServerTestSupport {
     public record Sent(Session target, StreamKey stream, Messages.Outbound message, CompletableFuture<Void> ack) {
     }
 
-    /** Records every outbound message; completes sends immediately unless {@link #manualAck}. */
+    /**
+     * Records every outbound message; completes sends immediately unless {@link #manualAck} is set or
+     * the target user is in {@link #slowUsers} (their transport never ACKs until {@link #ackAll}).
+     */
     public static final class RecordingPort implements OutboundPort {
         private final List<Sent> sent = new ArrayList<>();
         public volatile boolean manualAck;
+        public final java.util.Set<String> slowUsers = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
         @Override
-        public synchronized CompletionStage<Void> send(Session target, StreamKey stream, Messages.Outbound message) {
+        public CompletionStage<Void> send(Session target, StreamKey stream, Messages.Outbound message) {
             CompletableFuture<Void> f = new CompletableFuture<>();
-            sent.add(new Sent(target, stream, message, f));
-            if (!manualAck) {
-                f.complete(null);
+            synchronized (this) {
+                sent.add(new Sent(target, stream, message, f));
+            }
+            if (!manualAck && !slowUsers.contains(target.userId())) {
+                f.complete(null); // outside the lock: completion may trigger the next queued send
             }
             return f;
         }
@@ -89,10 +95,15 @@ public final class ServerTestSupport {
             return out;
         }
 
-        /** Acknowledges all outstanding manual sends. */
-        public synchronized void ackAll() {
-            for (Sent s : sent) {
-                s.ack().complete(null);
+        /** Acknowledges all outstanding sends (repeats until queued follow-ups are drained too). */
+        public void ackAll() {
+            slowUsers.clear();
+            boolean progress = true;
+            while (progress) {
+                progress = false;
+                for (Sent s : all()) {
+                    progress |= s.ack().complete(null);
+                }
             }
         }
     }

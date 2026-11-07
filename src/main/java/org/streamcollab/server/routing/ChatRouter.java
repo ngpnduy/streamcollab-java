@@ -27,18 +27,24 @@ import org.streamcollab.server.sessions.SessionManager;
  * <h2>Rules</h2>
  * <ul>
  *   <li>Sender identity is the authenticated session's user; payloads cannot name a sender.</li>
- *   <li>GLOBAL: fan-out to every other ACTIVE session; the sender gets
- *       {@code ACCEPTED_BY_SERVER}. A recipient whose outbound window is full misses the message
- *       (counted, logged) rather than growing server memory.</li>
- *   <li>DIRECT: recipient must be online, else {@code FAILED/PEER_OFFLINE}. The server answers
- *       {@code ACCEPTED_BY_SERVER}, forwards CHAT_DELIVER only to the recipient, and records a
- *       pending entry. Only a CHAT_RECEIPT coming from that recipient's session completes it and
- *       is forwarded to the sender as {@code DELIVERED_TO_RECIPIENT}.</li>
- *   <li>Each pending entry ends exactly once ({@code ConcurrentHashMap.remove(key, value)}):
- *       receipt, timeout ({@code FAILED/TIMEOUT}) or recipient session end
- *       ({@code FAILED/PEER_OFFLINE}). A late receipt after timeout is ignored: timeout wins.</li>
- *   <li>Duplicate CHAT_SEND (same sender + message_id, e.g. agent retry) is not re-delivered;
- *       the latest receipt is re-sent instead. The dedup window is bounded per session.</li>
+ *   <li><b>IDs.</b> {@code message_id} must be unique per sending client only. Recipients see the
+ *       server-namespaced {@link Messages#deliveryId} ({@code sender:message_id}) and echo it in their
+ *       receipt, so equal local IDs from different senders never collide or get misattributed.</li>
+ *   <li><b>Duplicates.</b> The first CHAT_SEND of a (session, message_id) atomically claims the ID
+ *       ({@link Dedup#claim}); only the claiming call routes. A concurrent or later duplicate is not
+ *       routed again: it gets the latest receipt re-sent, or nothing while the original is still
+ *       being processed (the original's receipt follows).</li>
+ *   <li><b>GLOBAL.</b> Queued reliably for every other ACTIVE session, then the sender gets
+ *       {@code ACCEPTED_BY_SERVER} meaning "accepted and queued for everyone online now". A recipient
+ *       either receives it or is disconnected as a slow consumer; nothing is silently skipped. Global
+ *       chat has no per-recipient delivery receipt (baseline).</li>
+ *   <li><b>DIRECT.</b> Recipient offline: {@code FAILED/PEER_OFFLINE}. Otherwise
+ *       {@code ACCEPTED_BY_SERVER} is sent first, then CHAT_DELIVER to the recipient only. Only a
+ *       receipt from that recipient's session completes it, as {@code DELIVERED_TO_RECIPIENT}.</li>
+ *   <li><b>Exactly one final outcome.</b> A pending entry is removed with
+ *       {@code ConcurrentHashMap.remove(key, value)}: receipt, timeout or recipient session end. The
+ *       deadline is checked when the receipt is processed (not only by the sweep): a receipt at or after
+ *       the deadline yields {@code FAILED/TIMEOUT}.</li>
  * </ul>
  */
 public final class ChatRouter implements SessionListener {
@@ -52,34 +58,64 @@ public final class ChatRouter implements SessionListener {
         }
     }
 
-    private record Pending(String messageId, String senderSessionId, String senderUserId, String recipientSessionId,
-                           String recipientUserId, long deadlineNanos) {
+    private record Pending(String deliveryId, String messageId, String senderSessionId, String senderUserId,
+                           String recipientSessionId, String recipientUserId, long deadlineNanos) {
     }
 
-    /** Bounded per-session record of the last receipt sent for each message_id. */
-    private static final class Dedup {
-        private final Map<String, ChatReceipt> map;
+    /** Result of {@link Dedup#claim}: {@code won} or the receipt to repeat (null while processing). */
+    record Claim(boolean won, ChatReceipt previous) {
+    }
+
+    /**
+     * Per-session duplicate suppression. Entries are PROCESSING (receipt null) until routing finishes.
+     * A PROCESSING entry is never evicted, so an in-flight message cannot be routed twice even when the
+     * window is full; the map can exceed its capacity only by the number of concurrently routed messages.
+     */
+    static final class Dedup {
+        private static final Object PROCESSING = new Object();
+        private final int capacity;
+        private final LinkedHashMap<String, Object> map = new LinkedHashMap<>(64, 0.75f, false);
 
         Dedup(int capacity) {
-            this.map = new LinkedHashMap<>(64, 0.75f, false) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, ChatReceipt> eldest) {
-                    return size() > capacity;
+            this.capacity = capacity;
+        }
+
+        /** Atomic check-and-claim. */
+        synchronized Claim claim(String messageId) {
+            Object v = map.get(messageId);
+            if (v != null) {
+                return new Claim(false, v == PROCESSING ? null : (ChatReceipt) v);
+            }
+            map.put(messageId, PROCESSING);
+            evict();
+            return new Claim(true, null);
+        }
+
+        /** Records the outcome. An ACCEPTED receipt never overwrites a final one (DELIVERED/FAILED). */
+        synchronized void record(String messageId, ChatReceipt receipt) {
+            Object v = map.get(messageId);
+            if (v == null && !map.containsKey(messageId)) {
+                return; // evicted or never claimed
+            }
+            if (v instanceof ChatReceipt old && old.status() != ChatStatus.ACCEPTED_BY_SERVER
+                    && receipt.status() == ChatStatus.ACCEPTED_BY_SERVER) {
+                return;
+            }
+            map.put(messageId, receipt);
+            evict();
+        }
+
+        /** Forgets a claim so a retry is evaluated again (retryable failures). */
+        synchronized void release(String messageId) {
+            map.remove(messageId);
+        }
+
+        private void evict() {
+            var it = map.entrySet().iterator();
+            while (map.size() > capacity && it.hasNext()) {
+                if (it.next().getValue() != PROCESSING) {
+                    it.remove();
                 }
-            };
-        }
-
-        synchronized ChatReceipt get(String id) {
-            return map.get(id);
-        }
-
-        synchronized void put(String id, ChatReceipt receipt) {
-            map.put(id, receipt);
-        }
-
-        synchronized void updateIfPresent(String id, ChatReceipt receipt) {
-            if (map.containsKey(id)) {
-                map.put(id, receipt);
             }
         }
     }
@@ -88,6 +124,7 @@ public final class ChatRouter implements SessionListener {
     private final OutboundSender out;
     private final ServerClock clock;
     private final Limits limits;
+    /** Keyed by delivery ID ({@code sender:message_id}). */
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> pendingPerSender = new ConcurrentHashMap<>();
     private final Map<String, Dedup> dedup = new ConcurrentHashMap<>();
@@ -101,90 +138,117 @@ public final class ChatRouter implements SessionListener {
 
     public RouteResult onChatSend(Session sender, ChatSend msg) {
         if (!Messages.validId(msg.messageId()) || msg.target() == null) {
-            return reply(sender, msg, null, ErrorCode.INVALID_REQUEST, "invalid message_id or target", false);
+            // Not claimable: answer without caching.
+            sendToSender(sender, StreamKey.control(), new ChatReceipt(Messages.validId(msg.messageId())
+                    ? msg.messageId() : "invalid", null, ChatStatus.FAILED, ErrorCode.INVALID_REQUEST));
+            return RouteResult.rejected(ErrorCode.INVALID_REQUEST, "invalid message_id or target");
         }
         Dedup d = dedup.computeIfAbsent(sender.sessionId(), k -> new Dedup(limits.dedupWindow()));
-        ChatReceipt previous = d.get(msg.messageId());
-        if (previous != null) {
-            out.sendUnchecked(sender, streamFor(sender.userId(), msg.target()), previous);
+        Claim claim = d.claim(msg.messageId());
+        if (!claim.won()) {
+            if (claim.previous() != null) {
+                sendToSender(sender, streamFor(sender.userId(), msg.target()), claim.previous());
+            }
             return RouteResult.ignored("duplicate CHAT_SEND");
         }
+        boolean settled = false;
+        try {
+            RouteResult r = routeClaimed(sender, msg, d);
+            settled = true;
+            return r;
+        } finally {
+            if (!settled) {
+                d.release(msg.messageId()); // unexpected exception: allow a retry
+            }
+        }
+    }
+
+    private RouteResult routeClaimed(Session sender, ChatSend msg, Dedup d) {
         String text = msg.text();
         if (text == null || text.isEmpty() || text.indexOf('\0') >= 0
                 || text.getBytes(StandardCharsets.UTF_8).length > limits.maxTextBytes()) {
-            return reply(sender, msg, d, ErrorCode.INVALID_REQUEST,
+            return fail(sender, msg, d, ErrorCode.INVALID_REQUEST,
                     "text must be 1.." + limits.maxTextBytes() + " UTF-8 bytes", false);
         }
         return msg.target().kind() == TargetKind.GLOBAL ? routeGlobal(sender, msg, d) : routeDirect(sender, msg, d);
     }
 
     private RouteResult routeGlobal(Session sender, ChatSend msg, Dedup d) {
-        ChatDeliver deliver = new ChatDeliver(msg.messageId(), sender.userId(), Target.global(), msg.text(),
-                clock.now());
-        int delivered = 0;
-        int dropped = 0;
-        List<Session> recipients = sessions.activeSessions();
-        for (Session r : recipients) {
+        ChatDeliver deliver = new ChatDeliver(Messages.deliveryId(sender.userId(), msg.messageId()),
+                sender.userId(), Target.global(), msg.text(), clock.now());
+        int queued = 0;
+        int disconnected = 0;
+        for (Session r : sessions.activeSessions()) {
             if (r.sessionId().equals(sender.sessionId())) {
                 continue;
             }
-            if (out.trySend(r, StreamKey.globalChat(), deliver)) {
-                delivered++;
-            } else {
-                dropped++;
+            if (out.sendReliable(r, StreamKey.globalChat(), deliver)) {
+                queued++;
+            } else if (!r.isActive()) {
+                disconnected++; // slow consumer was disconnected by the overload handler
             }
         }
-        if (dropped > 0) {
-            LOG.log(System.Logger.Level.WARNING, "global message {0} from {1}: {2} recipient(s) skipped (backpressure)",
-                    msg.messageId(), sender.userId(), dropped);
+        if (disconnected > 0) {
+            LOG.log(System.Logger.Level.WARNING, "global {0} from {1}: {2} slow recipient(s) disconnected",
+                    msg.messageId(), sender.userId(), disconnected);
         }
         ChatReceipt accepted = new ChatReceipt(msg.messageId(), null, ChatStatus.ACCEPTED_BY_SERVER, null);
-        d.put(msg.messageId(), accepted);
-        out.sendUnchecked(sender, StreamKey.globalChat(), accepted);
+        d.record(msg.messageId(), accepted);
+        sendToSender(sender, StreamKey.globalChat(), accepted);
         LOG.log(System.Logger.Level.DEBUG, "global {0} from {1} -> {2} recipients", msg.messageId(), sender.userId(),
-                delivered);
+                queued);
         return RouteResult.ok();
     }
 
     private RouteResult routeDirect(Session sender, ChatSend msg, Dedup d) {
         String to = msg.target().userId();
         if (to.equals(sender.userId())) {
-            return reply(sender, msg, d, ErrorCode.INVALID_REQUEST, "cannot send a direct message to yourself", false);
+            return fail(sender, msg, d, ErrorCode.INVALID_REQUEST, "cannot send a direct message to yourself", false);
         }
         Optional<Session> recipient = sessions.activeSessionForUser(to);
         if (recipient.isEmpty()) {
-            return reply(sender, msg, d, ErrorCode.PEER_OFFLINE, "recipient is offline", true);
+            return fail(sender, msg, d, ErrorCode.PEER_OFFLINE, "recipient is offline", true);
         }
         AtomicInteger count = pendingPerSender.computeIfAbsent(sender.sessionId(), k -> new AtomicInteger());
         if (count.incrementAndGet() > limits.maxPendingPerSender()) {
             count.decrementAndGet();
-            return reply(sender, msg, d, ErrorCode.BACKPRESSURE, "too many undelivered direct messages", true);
+            return fail(sender, msg, d, ErrorCode.BACKPRESSURE, "too many undelivered direct messages", true);
         }
         Session r = recipient.get();
+        String deliveryId = Messages.deliveryId(sender.userId(), msg.messageId());
         long deadline = clock.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limits.receiptTimeoutMs());
-        Pending p = new Pending(msg.messageId(), sender.sessionId(), sender.userId(), r.sessionId(), r.userId(),
-                deadline);
-        if (pending.putIfAbsent(msg.messageId(), p) != null) {
+        Pending p = new Pending(deliveryId, msg.messageId(), sender.sessionId(), sender.userId(), r.sessionId(),
+                r.userId(), deadline);
+        if (pending.putIfAbsent(deliveryId, p) != null) {
+            // Same sender re-used an ID that is still pending (dedup window already evicted it).
             count.decrementAndGet();
-            // message_id collides with another sender's pending message: IDs must be unique (UUID).
-            return reply(sender, msg, d, ErrorCode.INVALID_REQUEST, "message_id already in use", false);
+            return fail(sender, msg, d, ErrorCode.INVALID_REQUEST, "message_id still pending", false);
         }
         StreamKey stream = StreamKey.direct(sender.userId(), to);
-        ChatDeliver deliver = new ChatDeliver(msg.messageId(), sender.userId(), Target.direct(to), msg.text(),
-                clock.now());
-        if (!out.trySend(r, stream, deliver)) {
-            finish(p);
-            return reply(sender, msg, d, ErrorCode.BACKPRESSURE, "recipient is not keeping up", true);
-        }
+        // ACCEPTED goes out before the delivery so the sender never sees DELIVERED before ACCEPTED.
         ChatReceipt accepted = new ChatReceipt(msg.messageId(), to, ChatStatus.ACCEPTED_BY_SERVER, null);
-        d.put(msg.messageId(), accepted);
-        out.sendUnchecked(sender, stream, accepted);
+        d.record(msg.messageId(), accepted);
+        sendToSender(sender, stream, accepted);
+        if (!sender.isActive()) {
+            finish(p); // sender itself was disconnected as a slow consumer
+            return RouteResult.rejected(ErrorCode.BACKPRESSURE, "sender disconnected");
+        }
+        ChatDeliver deliver = new ChatDeliver(deliveryId, sender.userId(), Target.direct(to), msg.text(),
+                clock.now());
+        if (!out.sendReliable(r, stream, deliver) && finish(p)) {
+            // Recipient went offline meanwhile (if it was overloaded, onSessionEnded already reported it).
+            ChatReceipt failed = new ChatReceipt(msg.messageId(), to, ChatStatus.FAILED, ErrorCode.PEER_OFFLINE);
+            d.record(msg.messageId(), failed);
+            sendToSender(sender, stream, failed);
+            return RouteResult.rejected(ErrorCode.PEER_OFFLINE, "recipient went offline");
+        }
         return RouteResult.ok();
     }
 
-    /** CHAT_RECEIPT from a recipient agent. */
+    /** CHAT_RECEIPT from a recipient agent; {@code message_id} is the delivery ID it received. */
     public RouteResult onChatReceipt(Session from, ChatReceipt receipt) {
-        if (receipt.status() != ChatStatus.DELIVERED_TO_RECIPIENT || !Messages.validId(receipt.messageId())) {
+        if (receipt.status() != ChatStatus.DELIVERED_TO_RECIPIENT || receipt.messageId() == null
+                || receipt.messageId().length() > 128) {
             return RouteResult.rejected(ErrorCode.INVALID_REQUEST, "clients may only send DELIVERED_TO_RECIPIENT");
         }
         Pending p = pending.get(receipt.messageId());
@@ -196,21 +260,27 @@ public final class ChatRouter implements SessionListener {
                     receipt.messageId(), from);
             return RouteResult.rejected(ErrorCode.INVALID_REQUEST, "receipt not from the recipient");
         }
+        if (clock.nanoTime() - p.deadlineNanos() >= 0) {
+            // Deadline passed before the sweep ran: timeout still wins.
+            if (finish(p)) {
+                notifySender(p, new ChatReceipt(p.messageId(), p.recipientUserId(), ChatStatus.FAILED,
+                        ErrorCode.TIMEOUT));
+            }
+            return RouteResult.rejected(ErrorCode.TIMEOUT, "receipt arrived after the deadline");
+        }
         if (!finish(p)) {
             return RouteResult.ignored("already finished");
         }
-        ChatReceipt delivered = new ChatReceipt(p.messageId(), p.recipientUserId(),
-                ChatStatus.DELIVERED_TO_RECIPIENT, null);
-        notifySender(p, delivered);
+        notifySender(p, new ChatReceipt(p.messageId(), p.recipientUserId(), ChatStatus.DELIVERED_TO_RECIPIENT, null));
         return RouteResult.ok();
     }
 
-    /** Fails pending direct messages whose receipt deadline passed. */
+    /** Fails pending direct messages whose deadline is reached (same boundary as onChatReceipt). */
     public int sweep() {
         long now = clock.nanoTime();
         int n = 0;
         for (Pending p : List.copyOf(pending.values())) {
-            if (now - p.deadlineNanos() > 0 && finish(p)) {
+            if (now - p.deadlineNanos() >= 0 && finish(p)) {
                 notifySender(p, new ChatReceipt(p.messageId(), p.recipientUserId(), ChatStatus.FAILED,
                         ErrorCode.TIMEOUT));
                 n++;
@@ -239,7 +309,7 @@ public final class ChatRouter implements SessionListener {
 
     /** Removes a pending entry exactly once. */
     private boolean finish(Pending p) {
-        if (!pending.remove(p.messageId(), p)) {
+        if (!pending.remove(p.deliveryId(), p)) {
             return false;
         }
         AtomicInteger c = pendingPerSender.get(p.senderSessionId());
@@ -252,22 +322,26 @@ public final class ChatRouter implements SessionListener {
     private void notifySender(Pending p, ChatReceipt receipt) {
         Dedup d = dedup.get(p.senderSessionId());
         if (d != null) {
-            d.updateIfPresent(p.messageId(), receipt);
+            d.record(p.messageId(), receipt);
         }
         sessions.get(p.senderSessionId()).ifPresent(s ->
-                out.sendUnchecked(s, StreamKey.direct(p.senderUserId(), p.recipientUserId()), receipt));
+                sendToSender(s, StreamKey.direct(p.senderUserId(), p.recipientUserId()), receipt));
     }
 
-    private RouteResult reply(Session sender, ChatSend msg, Dedup d, ErrorCode code, String detail,
-                              boolean retryable) {
-        String recipient = msg.target() != null ? msg.target().userId() : null;
-        ChatReceipt failed = new ChatReceipt(msg.messageId(), recipient, ChatStatus.FAILED, code);
-        // Retryable failures are not cached, so a retry with the same message_id is evaluated again.
-        if (d != null && !retryable && Messages.validId(msg.messageId())) {
-            d.put(msg.messageId(), failed);
+    /** Receipts are reliable and bounded: a sender that cannot absorb them is a slow consumer. */
+    private void sendToSender(Session sender, StreamKey stream, ChatReceipt receipt) {
+        out.sendReliable(sender, stream, receipt);
+    }
+
+    private RouteResult fail(Session sender, ChatSend msg, Dedup d, ErrorCode code, String detail,
+                             boolean retryable) {
+        ChatReceipt failed = new ChatReceipt(msg.messageId(), msg.target().userId(), ChatStatus.FAILED, code);
+        if (retryable) {
+            d.release(msg.messageId()); // a retry with the same message_id is evaluated again
+        } else {
+            d.record(msg.messageId(), failed);
         }
-        StreamKey stream = msg.target() != null ? streamFor(sender.userId(), msg.target()) : StreamKey.control();
-        out.sendUnchecked(sender, stream, failed);
+        sendToSender(sender, streamFor(sender.userId(), msg.target()), failed);
         return RouteResult.rejected(code, detail);
     }
 

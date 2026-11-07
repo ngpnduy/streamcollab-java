@@ -12,10 +12,14 @@ import org.streamcollab.server.auth.Authenticator;
 import org.streamcollab.server.routing.ChatRouter;
 import org.streamcollab.server.routing.FileRelay;
 import org.streamcollab.server.sessions.SessionManager;
+import org.streamcollab.shared.protocol.ProtocolLimits;
 
 /**
  * Server configuration: every name, default and bound in one place (Member 2 owns names and
  * defaults; task_assignment.md section 6). No setting defaults to an unbounded resource.
+ *
+ * <p>File and payload limits are validated against the shared {@link ProtocolLimits} (Member 1), so
+ * the server never accepts something the shared codec would reject.
  *
  * <p>Unknown keys are rejected so typos fail at startup instead of silently using a default.
  * The keystore password may come from the environment variable
@@ -59,16 +63,18 @@ public final class ServerConfig {
         DEFAULTS.put("chat_max_pending_direct_per_session", "256");
         DEFAULTS.put("chat_dedup_window", "512");
         // Queues
-        DEFAULTS.put("outbound_window_per_session", "512");
+        DEFAULTS.put("outbound_window_per_session", "16");
+        DEFAULTS.put("outbound_queue_per_session", "1024");
         DEFAULTS.put("inbound_lane_capacity", "256");
         DEFAULTS.put("inbound_max_lanes_per_session", "16");
         // File relay
-        DEFAULTS.put("file_max_size_bytes", "1073741824");
-        DEFAULTS.put("file_max_chunk_bytes", "1200");
+        DEFAULTS.put("file_max_size_bytes", String.valueOf(ProtocolLimits.MAX_FILE_SIZE_BYTES));
+        DEFAULTS.put("file_max_chunk_bytes", String.valueOf(ProtocolLimits.MAX_FILE_CHUNK_SIZE));
         DEFAULTS.put("file_max_filename_bytes", "255");
         DEFAULTS.put("file_max_active_per_user", "4");
         DEFAULTS.put("file_max_active_total", "64");
-        DEFAULTS.put("file_relay_window_chunks", "64");
+        DEFAULTS.put("file_relay_window_bytes", "524288");
+        DEFAULTS.put("file_relay_window_max_chunks", "8");
         DEFAULTS.put("file_relay_admission_timeout_ms", "30000");
         DEFAULTS.put("file_offer_timeout_ms", "120000");
         DEFAULTS.put("file_idle_timeout_ms", "60000");
@@ -123,7 +129,7 @@ public final class ServerConfig {
     private void validate() {
         port("server_tcp_port");
         port("server_udp_port");
-        range("max_udp_payload_bytes", 256, 65_000);
+        range("max_udp_payload_bytes", 256, ProtocolLimits.MAX_UDP_PAYLOAD_BYTES);
         range("heartbeat_interval_ms", 100, 60_000);
         range("session_timeout_ms", 300, 600_000);
         if (longValue("session_timeout_ms") < 2 * longValue("heartbeat_interval_ms")) {
@@ -132,7 +138,7 @@ public final class ServerConfig {
         range("udp_bind_timeout_ms", 100, 600_000);
         range("max_sessions", 1, 10_000);
         range("max_control_connections", 1, 10_000);
-        range("control_max_frame_bytes", 1024, 1 << 20);
+        range("control_max_frame_bytes", 1024, ProtocolLimits.MAX_APP_MESSAGE_BYTES);
         range("control_handshake_timeout_ms", 100, 120_000);
         range("control_idle_timeout_ms", 100, 3_600_000);
         range("auth_max_failures", 1, 1000);
@@ -143,14 +149,16 @@ public final class ServerConfig {
         range("chat_max_pending_direct_per_session", 1, 100_000);
         range("chat_dedup_window", 1, 100_000);
         range("outbound_window_per_session", 1, 100_000);
+        range("outbound_queue_per_session", 0, 1_000_000);
         range("inbound_lane_capacity", 1, 100_000);
         range("inbound_max_lanes_per_session", 2, 1024);
-        range("file_max_size_bytes", 0, Long.MAX_VALUE / 2);
-        range("file_max_chunk_bytes", 1, 65_000);
-        range("file_max_filename_bytes", 1, 4096);
-        range("file_max_active_per_user", 1, 1000);
+        range("file_max_size_bytes", 0, ProtocolLimits.MAX_FILE_SIZE_BYTES);
+        range("file_max_chunk_bytes", 1, ProtocolLimits.MAX_FILE_CHUNK_SIZE);
+        range("file_max_filename_bytes", 1, ProtocolLimits.MAX_FILENAME_LENGTH);
+        range("file_max_active_per_user", 1, ProtocolLimits.MAX_ACTIVE_TRANSFERS);
         range("file_max_active_total", 1, 100_000);
-        range("file_relay_window_chunks", 1, 100_000);
+        range("file_relay_window_bytes", 1024, 64L << 20);
+        range("file_relay_window_max_chunks", 1, 4096);
         range("file_relay_admission_timeout_ms", 1, 600_000);
         range("file_offer_timeout_ms", 1, 3_600_000);
         range("file_idle_timeout_ms", 1, 3_600_000);
@@ -234,7 +242,7 @@ public final class ServerConfig {
     public FileRelay.Limits fileLimits() {
         return new FileRelay.Limits(longValue("file_max_size_bytes"), intValue("file_max_chunk_bytes"),
                 intValue("file_max_filename_bytes"), intValue("file_max_active_per_user"),
-                intValue("file_max_active_total"), intValue("file_relay_window_chunks"),
+                intValue("file_max_active_total"), longValue("file_relay_window_bytes"), intValue("file_relay_window_max_chunks"),
                 longValue("file_relay_admission_timeout_ms"), longValue("file_offer_timeout_ms"),
                 longValue("file_idle_timeout_ms"), longValue("file_tombstone_ms"), intValue("file_max_tombstones"));
     }

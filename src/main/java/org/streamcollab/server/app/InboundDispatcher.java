@@ -70,7 +70,7 @@ public final class InboundDispatcher implements TransportAdapter.InboundHandler,
     public BindResult onBind(String sessionId, InetSocketAddress source, String nonce, String proof) {
         BindResult r = sessions.bindUdpEndpoint(sessionId, source, nonce, proof);
         if (r.ok()) {
-            out.trySend(r.session(), StreamKey.control(), new Messages.BindOk(r.session().sessionId(),
+            out.sendReliable(r.session(), StreamKey.control(), new Messages.BindOk(r.session().sessionId(),
                     r.session().userId()));
         }
         return r;

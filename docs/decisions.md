@@ -19,6 +19,7 @@ Date: 2026-10-28. Coordinator: Member 2.
 | D11 | HTML/CSS/plain browser JavaScript | Accepted. No frontend framework required; communicate only with the local agent. |
 | D12 | No automatic resume, persistent chat, multi-server, read receipts or group administration | Accepted baseline scope. Reconnect creates a fresh session and interrupted operations fail explicitly. |
 | D13 | One shared protocol/security implementation | Accepted. Server and client import the same Java packages; no copied codecs or reliability code. |
+| D14 | Chat delivery semantics and slow consumers (Member 2, 2026-11-08 review) | **Proposed, needs Members 1/3/5 agreement.** `ACCEPTED_BY_SERVER` = server accepted the message and queued it for every recipient online at that moment (global) or for the one recipient (direct); only `DELIVERED_TO_RECIPIENT` (direct) means the recipient agent has it. Per-recipient outbound queues are bounded; overflow disconnects that client with `SLOW_CONSUMER` instead of silently dropping. Chat is delivered under the server-namespaced ID `sender:message_id`; client IDs need only be unique per client. See [server.md](server.md) sections 5, 6, 8. |
 
 ## Open decisions and ownership
 

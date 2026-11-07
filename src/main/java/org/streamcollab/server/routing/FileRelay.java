@@ -34,12 +34,12 @@ import org.streamcollab.server.sessions.SessionManager;
  * either. Changing a payload field cannot redirect a transfer.
  *
  * <h2>Bounded relay and backpressure</h2>
- * Each transfer has a window of {@code windowChunks}. Forwarding a chunk takes a permit that is
- * released when the recipient's transport ACKs it. With the window full, the sender's file-stream
+ * Each transfer has a window of {@code max(1, min(maxWindowChunks, windowBytes / chunk_size))} chunks. Forwarding a chunk
+ * takes a permit that is released when the recipient's transport ACKs it. With the window full, the sender's file-stream
  * lane blocks (on its virtual thread) for up to {@code admissionTimeoutMs}; meanwhile the lane's
  * bounded queue fills and the transport stops granting credit to the sender, so the slowdown
- * propagates back to the sender. Server memory per transfer is at most
- * {@code windowChunks * chunkSize}. If the recipient never drains, the transfer fails with
+ * propagates back to the sender. Server memory per transfer is bounded by {@code windowBytes} (or one
+ * chunk if a chunk is larger), independent of the negotiated chunk size. If the recipient never drains, the transfer fails with
  * BACKPRESSURE and both sides receive FILE_CANCEL. The server never reassembles the file.
  *
  * <h2>Validation</h2>
@@ -54,15 +54,28 @@ import org.streamcollab.server.sessions.SessionManager;
 public final class FileRelay implements SessionListener {
     private static final System.Logger LOG = System.getLogger(FileRelay.class.getName());
 
+    /**
+     * @param windowBytes     relay memory budget per transfer; the window holds
+     *                        {@code max(1, min(maxWindowChunks, windowBytes / chunk_size))} chunks, so memory stays
+     *                        bounded in bytes whatever chunk size the file service negotiates
+     * @param maxWindowChunks cap in messages, so relayed chunks fit the transport's per-peer pending-message
+     *                        budget (Member 1: 32 messages / 1 MiB per peer)
+     */
     public record Limits(long maxFileSizeBytes, int maxChunkSize, int maxFilenameBytes, int maxActivePerUser,
-                         int maxActiveTotal, int windowChunks, long admissionTimeoutMs, long offerTimeoutMs,
-                         long idleTimeoutMs, long tombstoneMs, int maxTombstones) {
+                         int maxActiveTotal, long windowBytes, int maxWindowChunks, long admissionTimeoutMs,
+                         long offerTimeoutMs, long idleTimeoutMs, long tombstoneMs, int maxTombstones) {
         public Limits {
             if (maxFileSizeBytes < 0 || maxChunkSize < 1 || maxFilenameBytes < 1 || maxActivePerUser < 1
-                    || maxActiveTotal < 1 || windowChunks < 1 || admissionTimeoutMs < 1 || offerTimeoutMs < 1
+                    || maxActiveTotal < 1 || windowBytes < 1 || maxWindowChunks < 1 || admissionTimeoutMs < 1
+                    || offerTimeoutMs < 1
                     || idleTimeoutMs < 1 || tombstoneMs < 0 || maxTombstones < 0) {
                 throw new IllegalArgumentException("invalid file relay limits");
             }
+        }
+
+        /** Chunks held in the relay window for a given chunk size. */
+        public int windowChunks(int chunkSize) {
+            return (int) Math.max(1, Math.min(maxWindowChunks, windowBytes / chunkSize));
         }
     }
 
@@ -118,7 +131,7 @@ public final class FileRelay implements SessionListener {
             RelayTransfer existing = transfers.get(id);
             if (existing != null) {
                 if (existing.senderSessionId.equals(sender.sessionId()) && !existing.state().terminal()
-                        && existing.sizeBytes == offer.sizeBytes() && existing.sha256.equals(offer.sha256())) {
+                        && existing.sizeBytes == offer.sizeBytes() && existing.sha256.equals(lower(offer.sha256()))) {
                     return RouteResult.ignored("duplicate FILE_OFFER");
                 }
                 return rejectToSender(sender, id, ErrorCode.INVALID_REQUEST, "transfer_id already used");
@@ -137,14 +150,14 @@ public final class FileRelay implements SessionListener {
                 return rejectToSender(sender, id, ErrorCode.BACKPRESSURE, "too many active transfers");
             }
             t = new RelayTransfer(id, sender.sessionId(), sender.userId(), r.sessionId(), r.userId(),
-                    offer.filename(), offer.sizeBytes(), offer.chunkSize(), offer.sha256(), limits.windowChunks(),
-                    clock.nanoTime());
+                    offer.filename(), offer.sizeBytes(), offer.chunkSize(), lower(offer.sha256()),
+                    limits.windowChunks(offer.chunkSize()), clock.nanoTime());
             transfers.put(id, t);
         } finally {
             admission.unlock();
         }
         FileOfferNotice notice = new FileOfferNotice(id, sender.userId(), offer.filename(), offer.sizeBytes(),
-                offer.chunkSize(), offer.sha256());
+                offer.chunkSize(), t.sha256);
         if (!out.trySend(r, StreamKey.file(id), notice)) {
             t.terminate(State.FAILED, clock.nanoTime());
             return rejectToSender(sender, id, ErrorCode.BACKPRESSURE, "recipient is not keeping up");
@@ -170,7 +183,7 @@ public final class FileRelay implements SessionListener {
             return "chunk_size out of range (max " + limits.maxChunkSize() + ")";
         }
         if (o.sha256() == null || !Messages.SHA256_HEX.matcher(o.sha256()).matches()) {
-            return "sha256 must be 64 lowercase hex characters";
+            return "sha256 must be 64 hex characters";
         }
         return null;
     }
@@ -294,7 +307,7 @@ public final class FileRelay implements SessionListener {
             return t.state().terminal() ? RouteResult.ignored("complete in state " + t.state())
                     : fail(t, ErrorCode.PROTOCOL_ERROR, "complete before finish");
         }
-        if (!t.sha256.equals(msg.verifiedSha256())) {
+        if (msg.verifiedSha256() == null || !t.sha256.equals(lower(msg.verifiedSha256()))) {
             return fail(t, ErrorCode.HASH_MISMATCH, "verified hash differs from offered hash");
         }
         if (!t.transition(State.COMPLETED, clock.nanoTime(), State.FINISHED)) {
@@ -399,6 +412,10 @@ public final class FileRelay implements SessionListener {
 
     private void toRecipient(RelayTransfer t, Messages.Outbound m) {
         sessions.get(t.recipientSessionId).ifPresent(s -> out.sendUnchecked(s, StreamKey.file(t.transferId), m));
+    }
+
+    private static String lower(String hex) {
+        return hex.toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String sanitizeReason(String reason, String fallback) {

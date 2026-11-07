@@ -2,10 +2,12 @@
 
 Owner: Member 2. Reviewers: Member 3 (TLS/binding/security), Member 1 (transport seam), Member 4 (file relay).
 
-**Status:** implemented in `src/main/java/org/streamcollab/server/` with unit and integration tests.
-UDP traffic runs through the `TransportAdapter` seam, which wraps Member 1's transport and Member 3's
-security module once they are merged. Until then the server runs in *control-only* mode: TLS handshake and
-login work, and UDP sessions cannot bind. Items marked **Proposed** need the listed reviewer's agreement.
+**Status:** implemented in `src/main/java/org/streamcollab/server/` with unit and integration tests, merged with
+Members 1/3/5 on main and updated for the 2026-11-08 review (items 01–06, see
+[test-results/2026-11-08-member2-review-fixes.md](test-results/2026-11-08-member2-review-fixes.md)). UDP traffic runs
+through the `TransportAdapter` seam, which is to wrap Member 1's `UdpTranport` and Member 3's `UdpSessionCrypto`.
+Until that adapter exists the server runs in *control-only* mode: TLS handshake and login work, UDP sessions
+cannot bind. Items marked **Proposed** need the listed reviewer's agreement.
 
 ## 1. Package layout
 
@@ -93,54 +95,80 @@ stateDiagram-v2
 
 ## 5. UDP application messages handled by the server
 
-JSON body fields (snake_case). `FILE_CHUNK` uses the shared binary envelope; `WireMapping` receives its header
-fields plus raw bytes. Sender identity always comes from the session — clients cannot send `sender_id`.
+Shared message types are encoded with Member 1's `MessageCodec` (JSON envelope `{type, request_id?, recipient_id?, body}`)
+and `FileChunkCodec` (binary FILE_CHUNK); `server.app.WireMapping` converts them to the server's records (decision D13,
+no second codec). Sender identity always comes from the session — the shared codec rejects unknown fields such as a
+client-supplied `sender_id`.
 
-| Direction | Type | Body | Stream |
+| Direction | Type | Body (shared schema) | Stream |
 |---|---|---|---|
-| C→S | `UDP_BIND` | `session_id, nonce, proof` | control |
-| S→C | `UDP_BIND_OK` | `session_id, user_id` | control |
 | C→S | `HEARTBEAT` | `timestamp` (client clock) | control |
-| S→C | `HEARTBEAT` | `timestamp` (echo), `server_time` | control |
-| C→S | `LOGOUT` | `{}` | control |
+| S→C | `HEARTBEAT` | `timestamp` (echo) | control |
 | S→C | `PRESENCE_UPDATE` | `revision, users[{user_id, display_name, status}]` | control |
-| S→C | `SESSION_ENDED` | `reason` | control |
-| S→C | `ERROR` | `code, message, retryable, ref_id?` | control |
 | C→S | `CHAT_SEND` | `message_id, target{kind, user_id?}, text` | global / dm |
-| S→C | `CHAT_DELIVER` | `message_id, sender_id, target, text, server_time` | global / dm |
-| C↔S | `CHAT_RECEIPT` | `message_id, recipient_id?, status, error?{code,message,retryable}` | global / dm |
-| C→S | `FILE_OFFER` | `transfer_id, recipient_id, filename, size_bytes, chunk_size, sha256` | file |
-| S→C | `FILE_OFFER` | `transfer_id, sender_id, filename, size_bytes, chunk_size, sha256` | file |
-| C↔S | `FILE_ACCEPT` / `FILE_REJECT` / `FILE_FINISH` / `FILE_COMPLETE` / `FILE_CANCEL` / `FILE_CHUNK` | as in task_assignment.md 5.6 | file |
+| S→C | `CHAT_DELIVER` | `message_id` (= delivery ID, see below), `sender_id, text, server_time` (epoch ms) | global / dm |
+| C↔S | `CHAT_RECEIPT` | `message_id, recipient_id?, status` | global / dm |
+| C→S | `FILE_OFFER` | top-level `recipient_id` + `transfer_id, filename, size_bytes, chunk_size, sha256` | file |
+| S→C | `FILE_OFFER` | same; top-level `recipient_id` = the addressed recipient | file |
+| C↔S | `FILE_ACCEPT` / `FILE_REJECT` / `FILE_FINISH` / `FILE_COMPLETE` / `FILE_CANCEL` | as in task_assignment.md 5.6 | file |
+| C↔S | `FILE_CHUNK` | binary `FileChunkCodec` envelope: transfer_id, chunk_index, offset, raw data | file |
 
-**Proposed additions to the shared schema (Member 1):** `target` in `CHAT_DELIVER` (so the UI can place the
-message in the right conversation), `error` in `CHAT_RECEIPT`, `recipient_id` as the `FILE_OFFER` routing
-envelope, `sender_id` in the forwarded `FILE_OFFER`, and the `UDP_BIND`, `UDP_BIND_OK`, `SESSION_ENDED`,
-`ERROR` types. `message_id`/`transfer_id`: 1–64 chars `[A-Za-z0-9_-]`, unique per client (UUID recommended).
+Server-only types, not yet in the shared `MessageType` enum (sent as `{type, body}` JSON by `WireMapping.Extension`):
+
+| Direction | Type | Body |
+|---|---|---|
+| C→S | `UDP_BIND` | `session_id, nonce, proof` |
+| S→C | `UDP_BIND_OK` | `session_id, user_id` |
+| C→S | `LOGOUT` | `{}` |
+| S→C | `SESSION_ENDED` | `reason` (`LOGOUT`, `REPLACED`, `SLOW_CONSUMER`, `SERVER_SHUTDOWN`, ...) |
+| S→C | `ERROR` | `code, message, retryable, ref_id?` |
+
+**Message IDs (fix for review item 03).** A client's `message_id` / `transfer_id` is 1–64 characters of
+`[A-Za-z0-9_.-]` (e.g. the agent's `msg-<uuid>`) and must be unique **per sending client** only. The server delivers a
+chat message under the *delivery ID* `<sender_user_id>:<message_id>` (`:` is reserved for this). Recipients echo the
+delivery ID in their `CHAT_RECEIPT`; the sender always sees its own original `message_id`. Two senders that choose
+the same local ID therefore never collide and a receipt can never be attributed to the wrong sender.
+
+**Open shared-schema items (Member 1, with Members 3/4):** add `UDP_BIND`, `UDP_BIND_OK`, `LOGOUT`,
+`SESSION_ENDED`, `ERROR` to `MessageType`; optional `sender_id` in the forwarded `FileOfferBody` (today the recipient
+cannot see who offered the file); optional `error {code}` in `ChatReceiptBody` (today a FAILED receipt loses its
+reason on the wire). Until then `WireMapping` emits only what the shared schema accepts.
 
 Stream selection (`StreamKey`): `control`, `global`, `dm:<userA>:<userB>` (sorted pair), `file:<transfer_id>`.
-The adapter maps a key to a transport `StreamId` per peer with `openStream(peer, CONTROL|CHAT|FILE)`.
+The adapter maps a key to a transport stream per peer with `openStream(peer, CONTROL|CHAT|FILE)`.
 
 ## 6. Routing rules
 
-**Global chat.** Fan-out to every other ACTIVE session; sender receives `ACCEPTED_BY_SERVER` only (baseline).
-A recipient whose outbound window is full misses that message (logged, counted) — server memory never grows
-because one client is slow.
+**Global chat (fix for review item 04).** Every other ACTIVE session gets the message through its bounded reliable
+outbound queue; then the sender receives `ACCEPTED_BY_SERVER`. Meaning, agreed for UI and report:
+*"the server accepted the message and queued it for every user online at that moment"* — not "everyone has
+received it". A recipient either receives it (the transport is reliable) or, if it cannot keep up and its queue
+overflows, is disconnected with `SLOW_CONSUMER` and drops out of presence. Nothing is skipped silently while a
+recipient stays online. Global chat has no per-recipient delivery receipt (baseline scope).
 
-**Direct chat.** Recipient offline → `CHAT_RECEIPT FAILED/PEER_OFFLINE`. Otherwise the server answers
-`ACCEPTED_BY_SERVER`, sends `CHAT_DELIVER` only to the recipient and records a pending entry. Only a
+**Direct chat.** Recipient offline → `CHAT_RECEIPT FAILED/PEER_OFFLINE`. Otherwise the server sends
+`ACCEPTED_BY_SERVER` first, then `CHAT_DELIVER` only to the recipient, and records a pending entry. Only a
 `CHAT_RECEIPT DELIVERED_TO_RECIPIENT` from **that recipient's session** completes it; the server forwards it with
-`recipient_id` taken from the session. Each pending entry ends exactly once: receipt, `FAILED/TIMEOUT` after
-`chat_receipt_timeout_ms`, or `FAILED/PEER_OFFLINE` when the recipient's session ends. Timeout wins over a late
-receipt. Neither status means "read".
+`recipient_id` taken from the session. Each pending entry ends exactly once: receipt, `FAILED/TIMEOUT`, or
+`FAILED/PEER_OFFLINE` when the recipient's session ends. Neither status means "read".
 
-**Duplicates.** A repeated `CHAT_SEND` (same session + `message_id`) is not re-delivered; the latest receipt is
-re-sent. Retryable failures are not cached so a retry is evaluated again. Window: `chat_dedup_window` per session.
+**Receipt deadline (fix for review item 02).** The deadline (`chat_receipt_timeout_ms`, monotonic clock) is checked
+when the receipt is processed, not only by the periodic sweep. Boundary: a receipt at or after the deadline
+(`now - deadline >= 0`) yields `FAILED/TIMEOUT`; the sweep uses the same rule. Completion uses
+`ConcurrentHashMap.remove(key, value)`, so a receipt racing the sweep still produces exactly one final status.
+
+**Duplicates (fix for review item 01).** The first `CHAT_SEND` of a (session, `message_id`) atomically claims the
+ID (check-and-insert under one lock, state PROCESSING → recorded receipt). Only the claiming call routes. A
+duplicate that arrives while the original is still processing is dropped (the original's receipt follows); a later
+duplicate gets the latest receipt re-sent. PROCESSING entries are never evicted from the `chat_dedup_window`.
+Retryable failures (`PEER_OFFLINE`, `BACKPRESSURE`) release the claim so a retry is evaluated again; an
+`ACCEPTED` receipt never overwrites a final one.
 
 **File relay.** `FILE_OFFER` fixes the sender/recipient pair. ACCEPT/REJECT/COMPLETE are accepted only from the
 recipient session, CHUNK/FINISH only from the sender, CANCEL from either. Validation:
 `offset == chunk_index × chunk_size`, `0 < len ≤ chunk_size`, non-final chunks full, `offset + len ≤ size_bytes`,
-no chunks for 0-byte files, `FILE_COMPLETE.verified_sha256 == offered sha256` (else `HASH_MISMATCH`, both sides
+no chunks for 0-byte files, `FILE_COMPLETE.verified_sha256 == offered sha256` compared case-insensitively (the shared
+codec accepts upper- or lower-case hex; else `HASH_MISMATCH`, both sides
 get `FILE_CANCEL`). `FILE_FINISH` is not completion; the sender gets `FILE_COMPLETE` only after recipient
 verification. Terminal states are final (a COMPLETED transfer is never cancelled), duplicates are idempotent,
 transfer IDs are never reused, tombstones keep late messages recognisable for `file_tombstone_ms`.
@@ -188,15 +216,33 @@ blocking waits cheap, but every queue/window has an explicit bound.
 | Failed logins | `auth_max_failures` per user and per IP / window | `AUTH_FAILED` (retryable) |
 | Inbound per stream | `inbound_lane_capacity` (256) | `BACKPRESSURE` (adapter must not exceed this credit) |
 | Streams per session | `inbound_max_lanes_per_session` (16) | idle lanes evicted, else `BACKPRESSURE` |
-| Outbound chat/control per recipient | `outbound_window_per_session` (512 in flight) | message skipped / `BACKPRESSURE` |
+| Outbound chat messages + receipts per recipient | `outbound_window_per_session` (16 in flight) + `outbound_queue_per_session` (1024 queued) | session ended `SLOW_CONSUMER` (never silent skip) |
+| Presence / heartbeat replies / error notices | free window slot, nothing queued | refused (presence re-sent every `presence_refresh_ms`) |
 | Pending direct messages | `chat_max_pending_direct_per_session` (256) | `FAILED/BACKPRESSURE` |
-| Relay memory per transfer | `file_relay_window_chunks × chunk_size` (64 × 1200 B) | sender lane waits ≤ `file_relay_admission_timeout_ms`, then transfer fails `BACKPRESSURE` |
-| Active transfers | 4 per user, 64 total | `FILE_REJECT BACKPRESSURE` |
-| File size / name | 1 GiB / 255 UTF-8 bytes | `FILE_REJECT INVALID_REQUEST` |
+| Relay window per transfer | min(`file_relay_window_max_chunks` (8), `file_relay_window_bytes` (512 KiB) / chunk_size), at least 1 chunk | sender lane waits ≤ `file_relay_admission_timeout_ms`, then transfer fails `BACKPRESSURE` |
+| Active transfers | 4 per user (≤ `ProtocolLimits.MAX_ACTIVE_TRANSFERS` = 5), 64 total | `FILE_REJECT BACKPRESSURE` |
+| File size / chunk / name | `ProtocolLimits`: 100 MiB / 65381 B / 255 UTF-8 bytes (config may only lower them) | `FILE_REJECT INVALID_REQUEST` |
 
-**Backpressure chain for a slow recipient:** recipient transport stops ACKing → relay window (64 chunks) fills →
+**Backpressure chain for a slow recipient:** recipient transport stops ACKing → relay window (≤ 8 chunks / 512 KiB) fills →
 the sender's file lane waits → its queue fills → the adapter stops granting credit on that stream → the sender's
 transport stops sending. Chat lanes are unaffected. If the recipient never drains, the transfer fails explicitly.
+
+**Every outbound path is bounded (fix for review item 05).** Chat deliveries *and* chat receipts go through the same
+per-recipient gate (window + queue); a client that does not drain its own receipts is a slow consumer too. Messages
+that bypass the gate (`sendUnchecked`) are only file chunks (bounded by the relay window) and file control messages
+(at most ~6 per transfer, bounded by the transfer caps), plus one best-effort `SESSION_ENDED`. Worst-case chat memory
+per recipient is therefore `(window + queue) × message size`, independent of how much a sender submits.
+
+**Transport budget.** Member 1's `PeerState` refuses a send with `BACKPRESSURE` once a peer has 32 pending messages
+or 1 MiB pending payload. The defaults keep chat window (16) + one transfer window (8) within that. With several
+transfers to the same recipient the sum can exceed it, so the adapter must treat a transport `BACKPRESSURE` as
+"wait and retry until the message deadline", not as a final failure (the server has already bounded the memory).
+
+**Chunk sizing (review item 06, resolved with the shared limits).** The transport segments an application message
+into ≤ 1005-byte fragments inside 1200-byte datagrams (docs/protocol.md), so a FILE_CHUNK does not have to fit in one
+datagram. The server therefore accepts any `chunk_size` up to `ProtocolLimits.MAX_FILE_CHUNK_SIZE` (65381 B) and
+sizes its relay window in bytes and messages. Member 4 chooses the actual chunk size; the server config can only lower the limits,
+and startup fails if a value exceeds `ProtocolLimits`.
 
 ## 9. Transport adapter contract (Members 1/3)
 
@@ -216,7 +262,8 @@ void onPeerTimedOut(sessionId);
 
 Rules: pass only packets authenticated with the session's keys; map `peer_id ↔ session_id`; decode with the shared
 codec and `WireMapping`; grant per-stream receiver credit as `onMessage` stages complete (never more than
-`inbound_lane_capacity` outstanding per stream); never mutate `FileChunk.data`.
+`inbound_lane_capacity` outstanding per stream); never mutate `FileChunk.data`; on a transport `BACKPRESSURE` from
+`send`, retry with a short backoff until the deadline (section 8, "Transport budget").
 
 ## 10. Error mapping
 
@@ -228,6 +275,7 @@ codec and `WireMapping`; grant per-stream receiver credit as `onMessage` stages 
 | `PEER_OFFLINE` | recipient not online or went offline |
 | `TIMEOUT` | no direct receipt, unanswered offer, idle transfer |
 | `BACKPRESSURE` | any bound in section 8 |
+| `SLOW_CONSUMER` (end reason, not an error code) | a recipient's reliable outbound queue overflowed; sent as `SESSION_ENDED` |
 | `PROTOCOL_ERROR` | malformed frames/messages, wrong endpoint, state violations |
 | `HASH_MISMATCH` | verified hash differs from offer |
 | `CANCELLED`, `FILE_REJECTED`, `IO_ERROR` | relayed cancel/reject reasons; relay send failure |
@@ -238,10 +286,10 @@ codec and `WireMapping`; grant per-stream receiver credit as `onMessage` stages 
 |---|---|
 | `unit/ServerSessionManagerTest` | binding proof, forged/replayed binds, replace-on-login, limits, bind/heartbeat expiry, listener re-entrancy |
 | `unit/ServerAuthTest` | salted hashes, account file validation, same error for unknown/wrong/disabled, rate limit + recovery |
-| `unit/ServerChatRouterTest` | global fan-out, direct only to recipient, forged receipts ignored, PEER_OFFLINE, timeout vs late receipt, dedup, slow recipient bounded |
-| `unit/ServerFileRelayTest` | authorization, chunk validation, 0-byte file, hash mismatch, bounded window + backpressure timing, cancel wakes blocked sender, disconnect/timeouts, tombstones |
+| `unit/ServerChatRouterTest` | global fan-out, direct only to recipient, forged receipts ignored, PEER_OFFLINE, timeout vs late receipt; review fixes: 1000 concurrent duplicate pairs → one delivery each (01), receipt after deadline before sweep → TIMEOUT and receipt-vs-sweep race → one outcome (02), same local ID from two senders (03), slow recipient queued in order then disconnected `SLOW_CONSUMER`, never skipped (04), receipts to a slow sender bounded (05) |
+| `unit/ServerFileRelayTest` | authorization, chunk validation, 0-byte file, hash mismatch, upper-case SHA-256, byte-sized relay window, bounded window + backpressure timing, cancel wakes blocked sender, disconnect/timeouts, tombstones |
 | `unit/ServerPresenceAndDispatchTest` | presence revisions + coalescing, heartbeat liveness, wrong endpoint, per-stream order, lane bounds, UDP logout |
-| `unit/ServerWireAndConfigTest` | strict JSON, framing limits, wire mapping, config validation/redaction |
+| `unit/ServerWireAndConfigTest` | strict JSON, framing on `TcpFrames`, every outbound type round-trips through `MessageCodec`/`FileChunkCodec`, config validated against `ProtocolLimits` (06) |
 | `integration/ServerTwentyClientsTest` | 20 concurrent TLS logins + binds, presence of 20, global/direct chat with receipts, spoofed session rejected, 5 logouts + 5 silent timeouts without restart, re-login, wrong password, wrong CA rejected, malformed control frames contained |
 
 Run with `mvn test`. The integration test uses a fake in-memory transport from the test tree; it proves server
@@ -253,15 +301,19 @@ logic, not UDP reliability.
   bandwidth bottleneck and single point of failure, and it can read plaintext (client–server encryption only).
 - **Lane per stream on virtual threads** (vs one NIO event loop): readable blocking code and natural per-stream
   order; cost: must bound queues/lanes explicitly because threads are cheap but memory is not.
-- **Bounded windows + explicit failure** (vs unbounded queues): predictable memory; cost: under overload some
-  global messages are skipped and slow transfers fail instead of waiting forever.
+- **Bounded queues + slow-consumer disconnect** (vs unbounded queues or silent drops): predictable memory and
+  no message is lost while its recipient stays online; cost: under overload a client that cannot keep up is
+  disconnected (it reconnects with a fresh session; chat is not persistent), and slow transfers fail instead of
+  waiting forever.
 - **Latest-login-wins sessions**: fast reconnect; cost: a second device logs out the first.
 - **Presence as full snapshots with revisions** (vs deltas): trivially consistent after loss/resync; cost: O(N)
   bytes per change, fine for 10–20 clients.
 
 ## 13. Known limitations
 
-- UDP path requires Member 1's transport + Member 3's security behind `TransportAdapter`; not demonstrable
-  end-to-end until merged.
+- UDP path: `UdpTranport` (Member 1) and `UdpSessionCrypto` (Member 3) are merged, but the server-side
+  `TransportAdapter` wrapping them and the client-side `SessionAuthenticator`/`UdpBinder` for this control protocol
+  are not written yet, so chat/file over real UDP is not demonstrable end-to-end. Server results come from unit tests
+  and an in-memory transport; they do not prove UDP reliability, AES-GCM or the UI.
 - Plaintext is visible to the server by design (decision D08).
 - No persistence: accounts are loaded at startup; sessions, receipts and transfers do not survive a restart.
