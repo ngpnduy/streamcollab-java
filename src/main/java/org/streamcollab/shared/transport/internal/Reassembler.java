@@ -36,6 +36,11 @@ public final class Reassembler {
             return assembly.add(segment);
         }
 
+        var previous = messages.lowerEntry(first);
+        if (previous != null && previous.getValue().endSequence > first) {
+            throw new IllegalArgumentException("Message overlaps a previous assembly.");
+        }
+
         Map.Entry<Long, Assembly> next = messages.ceilingEntry(first);
 
         if (next != null && end > next.getKey()) {
@@ -77,6 +82,16 @@ public final class Reassembler {
         nextExpectedSequence = head.endSequence;
 
         return Optional.of(completed);
+    }
+
+    int freeFragmentSlots() {
+        int maxFragments = Math.ceilDiv(ProtocolLimits.MAX_APP_MESSAGE_BYTES,
+            ProtocolLimits.MAX_SEGMENT_DATA_BYTES);
+        int free = (ProtocolLimits.MAX_REASSEMBLY_MESSAGES - messages.size()) * maxFragments;
+        for (Assembly assembly : messages.values()) {
+            free += assembly.fragments.length - assembly.receivedCount;
+        }
+        return free;
     }
 
     public void clear() {

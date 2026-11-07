@@ -47,8 +47,16 @@ public record AppMessage(
         @JsonSubTypes.Type(value = FileCancelBody.class, name = "FILE_CANCEL")
 
     })
-    MessageBody body
+    MessageBody body,
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("recipient_id")
+    String recipientId
 ) {
+    public AppMessage(MessageType type, String requestId, MessageBody body) {
+        this(type, requestId, body, null);
+    }
+
     public enum MessageType {
         CHAT_SEND,
         CHAT_DELIVER,

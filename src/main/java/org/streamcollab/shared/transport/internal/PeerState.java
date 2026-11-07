@@ -1,5 +1,6 @@
 package org.streamcollab.shared.transport.internal;
 
+import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,6 +25,8 @@ public final class PeerState {
 
     private record MessageKey(int streamId, String messageId) {}
 
+    private record SegmentKey(PendingMessage message, int fragmentIndex) {}
+
     private final Map<Integer, StreamState> streams = new HashMap<>();
 
     private final Map<MessageKey, PendingMessage> pendingMessages = new LinkedHashMap<>();
@@ -33,9 +36,39 @@ public final class PeerState {
 
     private final SendScheduler sendScheduler = new SendScheduler(MAX_QUEUED_SEGMENTS);
 
+    private final Set<SegmentKey> waitingRetries = new java.util.LinkedHashSet<>();
+
+    private final Map<SegmentKey, Integer> retrySchedules = new HashMap<>();
+
+    private final PacketNumberAllocator packetNumbers = new PacketNumberAllocator();
+
     private long pendingBytes;
     private int nextStreamId = 1;
     private boolean closed;
+    private boolean managed;
+    private int localParity;
+    private int highestRemote;
+    java.util.function.BiConsumer<Integer, Throwable> onStreamFailure = (id, cause) -> {};
+
+    void configureStreams(boolean client) {
+        if (!streams.isEmpty() || managed) throw new IllegalStateException("Bind before opening streams");
+        managed = true;
+        nextStreamId = client ? 3 : 2;
+        localParity = nextStreamId % 2;
+        streams.put(1, new StreamState(1, StreamPurpose.CONTROL));
+    }
+
+    boolean isManagement(int id) { return managed && id == 1; }
+    boolean managed() { return managed; }
+
+    boolean acceptOpen(int id, StreamPurpose purpose) {
+        if (id <= 1 || id <= highestRemote || id % 2 == localParity || streams.size() >= MAX_STREAMS
+                || streams.keySet().stream().filter(key -> key > 1 && key % 2 != localParity).count() >= 31)
+            return false;
+        streams.put(id, new StreamState(id, purpose));
+        highestRemote = id;
+        return true;
+    }
 
     public PeerState(String peerId) {
         Objects.requireNonNull(peerId, "peerId");
@@ -45,7 +78,8 @@ public final class PeerState {
         requireOpen();
         Objects.requireNonNull(purpose, "purpose");
 
-        if (streams.size() >= MAX_STREAMS) {
+        if (streams.size() >= MAX_STREAMS || (managed && streams.keySet().stream()
+                .filter(id -> id > 1 && id % 2 == localParity).count() >= 31)) {
             throw error(
                 ErrorCode.BACKPRESSURE,
                 "Too many active streams.",
@@ -53,7 +87,7 @@ public final class PeerState {
             );
         }
 
-        if (nextStreamId == Integer.MAX_VALUE) {
+        if (nextStreamId >= Integer.MAX_VALUE - 1) {
             throw error(
                 ErrorCode.PROTOCOL_ERROR,
                 "Stream ID space exhausted.",
@@ -61,7 +95,8 @@ public final class PeerState {
             );
         }
 
-        int id = nextStreamId++;
+        int id = nextStreamId;
+        nextStreamId += managed ? 2 : 1;
         streams.put(id, new StreamState(id, purpose));
         return id;
     }
@@ -166,11 +201,16 @@ public final class PeerState {
 
         message.acknowledge(fragmentIndex);
 
+        waitingRetries.remove(new SegmentKey(message, fragmentIndex));
+
+        sendScheduler.removeSegment(message, fragmentIndex);
+
         if (message.allAcknowledged()) {
             pendingMessages.remove(key);
             pendingBytes -= messageBytes(message);
 
             sendScheduler.removeMessage(message);
+            removeRetryState(message);
             lossDetector.discardMessage(message);
 
             message.succeed();
@@ -199,6 +239,104 @@ public final class PeerState {
         }
     }
 
+    public List<LossDetector.SentPacket> onTimer(
+        long nowNanos,
+        long rtoNanos,
+        int maxRetrySchedules
+    ) {
+        if (rtoNanos <= 0 || maxRetrySchedules < 0) {
+            throw new IllegalArgumentException("Invalid retry timer configuration.");
+        }
+
+        expireMessages(nowNanos);
+
+        List<LossDetector.SentPacket> newlyLost = lossDetector.detectTimeouts(nowNanos, rtoNanos);
+
+        for (LossDetector.SentPacket packet : newlyLost) {
+            PendingMessage message = packet.message();
+
+            if (isActive(message)
+                && !message.isAcknowledged(packet.fragmentIndex())) {
+                waitingRetries.add(new SegmentKey(message, packet.fragmentIndex()));
+            }
+        }
+
+        enqueueWaitingRetries(maxRetrySchedules);
+
+        return newlyLost;
+    }
+
+    private void enqueueWaitingRetries(int maxRetrySchedules) {
+        Set<Integer> exhaustedStreams = new HashSet<>();
+
+        var iterator = waitingRetries.iterator();
+
+        while (iterator.hasNext()) {
+            SegmentKey key = iterator.next();
+            PendingMessage message = key.message();
+            int fragmentIndex = key.fragmentIndex();
+
+            if (!isActive(message)
+                || message.isAcknowledged(fragmentIndex)) {
+                iterator.remove();
+                continue;
+            }
+
+            if (sendScheduler.contains(message, fragmentIndex)) {
+                iterator.remove();
+                continue;
+            }
+
+            int scheduledCount = retrySchedules.getOrDefault(key, 0);
+
+            if (scheduledCount >= maxRetrySchedules) {
+                exhaustedStreams.add(message.streamId());
+                iterator.remove();
+                continue;
+            }
+
+            StreamState stream = streams.get(message.streamId());
+
+            if (stream == null) {
+                iterator.remove();
+                continue;
+            }
+
+            boolean accepted = sendScheduler.tryEnqueueRetry(message, fragmentIndex, stream.getPurpose());
+
+            if (accepted) {
+                retrySchedules.put(key, scheduledCount + 1);
+                iterator.remove();
+            }
+        }
+
+        for (int streamId : exhaustedStreams) {
+            closeStream(streamId, error(
+                ErrorCode.TIMEOUT,
+                "Retry scheduling limit reached.",
+                false
+            ));
+        }
+    }
+
+    private boolean isActive(PendingMessage message) {
+        MessageKey key = new MessageKey(message.streamId(), message.messageId());
+
+        return pendingMessages.get(key) == message && !message.isTerminal();
+    }
+
+    private void removeRetryState(PendingMessage message) {
+        waitingRetries.removeIf(key -> key.message() == message);
+
+        retrySchedules.keySet().removeIf(
+            key -> key.message() == message
+        );
+    }
+
+    public int waitingRetryCount() {
+        return waitingRetries.size();
+    }
+
     public void closeStream(int streamId, Throwable reason) {
         Objects.requireNonNull(reason, "reason");
 
@@ -219,13 +357,17 @@ public final class PeerState {
                 iterator.remove();
 
                 pendingBytes -= messageBytes(message);
+
                 sendScheduler.removeMessage(message);
+                removeRetryState(message);
                 lossDetector.discardMessage(message);
+
                 failed.add(message);
             }
         }
 
         failed.forEach(message -> message.fail(reason));
+        if (stream != null) onStreamFailure.accept(streamId, reason);
     }
 
     public void closeAll(Throwable reason) {
@@ -238,6 +380,8 @@ public final class PeerState {
         pendingBytes = 0;
         sendScheduler.clear();
         lossDetector.clear();
+        waitingRetries.clear();
+        retrySchedules.clear();
 
         streams.values().forEach(
             stream -> stream.getReassembler().clear()
@@ -247,12 +391,32 @@ public final class PeerState {
         failed.forEach(message -> message.fail(reason));
     }
 
+    int outstandingFragments() {
+        int count = 0;
+        for (PendingMessage message : pendingMessages.values()) count += message.outstandingCount();
+        return count;
+    }
+
+    int receiverCredit(ReceiveEvents events) {
+        int free = 0;
+        for (StreamState stream : streams.values()) {
+            if (!isManagement(stream.getStreamId())) free += stream.getReassembler().freeFragmentSlots();
+        }
+        return Math.min(events.freeSlots(), free);
+    }
+
     public int pendingMessageCount() {
         return pendingMessages.size();
     }
 
     public long pendingBytes() {
         return pendingBytes;
+    }
+
+    void pumpReceived(String peerId, ReceiveEvents events) {
+        for (StreamState stream : streams.values()) {
+            if (!isManagement(stream.getStreamId())) events.transfer(peerId, stream);
+        }
     }
 
     public StreamState getStream(int streamId) {
@@ -310,5 +474,10 @@ public final class PeerState {
         }
 
         return acknowledgedPackets;
+    }
+
+    public long allocatePacketNumber() {
+        requireOpen();
+        return packetNumbers.allocate();
     }
 }

@@ -37,7 +37,7 @@ public class MessageSchemas {
         @JsonProperty("message_id") String messageId,
         @JsonProperty("sender_id") String senderId,
         @JsonProperty("text") String text,
-        @JsonProperty("server_time") long serverTime
+        @JsonProperty(value = "server_time", required = true) long serverTime
     ) implements AppMessage.MessageBody {}
 
     public record ChatReceiptBody(
@@ -48,12 +48,12 @@ public class MessageSchemas {
     ) implements AppMessage.MessageBody {}
 
     public record PresenceUpdateBody(
-        @JsonProperty("revision") long revision,
+        @JsonProperty(value = "revision", required = true) long revision,
         @JsonProperty("users") List<UserSummary> users 
     ) implements AppMessage.MessageBody {}
 
     public record HeartbeatBody(
-        @JsonProperty("timestamp") long timestamp
+        @JsonProperty(value = "timestamp", required = true) long timestamp
     ) implements AppMessage.MessageBody {}
 
     // --- 3. FILE TRANSFER SCHEMAS ---
@@ -61,8 +61,8 @@ public class MessageSchemas {
     public record FileOfferBody(
         @JsonProperty("transfer_id") String transferId,
         @JsonProperty("filename") String filename,
-        @JsonProperty("size_bytes") long sizeBytes,
-        @JsonProperty("chunk_size") int chunkSize,
+        @JsonProperty(value = "size_bytes", required = true) long sizeBytes,
+        @JsonProperty(value = "chunk_size", required = true) int chunkSize,
         @JsonProperty("sha256") String sha256
 
     ) implements AppMessage.MessageBody {}
@@ -78,8 +78,8 @@ public class MessageSchemas {
 
     public record FileChunkBody(
         @JsonProperty("transfer_id") String transferId,
-        @JsonProperty("chunk_index") long chunkIndex,
-        @JsonProperty("offset") long offset
+        @JsonProperty(value = "chunk_index", required = true) long chunkIndex,
+        @JsonProperty(value = "offset", required = true) long offset
         // field 'data' (byte[]) is deliberately excluded from this schema JSON
         // because file chunk is not Base64 encoded on UDP
         // MessageCodec will handle appending raw bytes in this metadata

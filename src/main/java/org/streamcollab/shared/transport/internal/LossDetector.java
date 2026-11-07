@@ -1,5 +1,6 @@
 package org.streamcollab.shared.transport.internal;
 
+import org.streamcollab.shared.transport.TransportFeedback;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +41,38 @@ public final class LossDetector {
     }
 
     private final Map<Long, Entry> packets = new LinkedHashMap<>();
+
+    private TransportFeedback feedback = (now, flight) -> 0;
+    private long receivedAt;
+    private double smoothed, deviation;
+    private long rto = 1_000_000_000L;
+
+    void feedback(TransportFeedback listener) { feedback = listener; }
+    void receivedAt(long now) { receivedAt = now; }
+    long rtoNanos() { return rto; }
+
+    void reportDiscardedWrite(long number, int bytes, long sentAt) {
+        var packet = new TransportFeedback.Packet(number, bytes, sentAt);
+        feedback.sent(packet);
+        feedback.discarded(packet);
+    }
+
+    private static TransportFeedback.Packet metadata(SentPacket packet) {
+        return new TransportFeedback.Packet(packet.packetNumber(),
+            packet.wireBytes(), packet.sentAtNanos());
+    }
+
+    private void sample(long nanos) {
+        if (nanos <= 0) return;
+        if (smoothed == 0) {
+            smoothed = nanos;
+            deviation = nanos / 2.0;
+        } else {
+            deviation += (Math.abs(smoothed - nanos) - deviation) / 4.0;
+            smoothed += (nanos - smoothed) / 8.0;
+        }
+        rto = Math.clamp((long)(smoothed + 4 * deviation), 200_000_000L, 5_000_000_000L);
+    }
 
     private long highestRecoredPacketNumber = -1;
     private long inFlightBytes;
@@ -97,6 +130,7 @@ public final class LossDetector {
         packets.put(packetNumber, new Entry(packet));
         highestRecoredPacketNumber = packetNumber;
         inFlightBytes += wireBytes;
+        feedback.sent(metadata(packet));
     }
 
     public List<AckedPacket> acknowledge(AckFrame ack) {
@@ -124,6 +158,13 @@ public final class LossDetector {
             result.add(new AckedPacket(packet, wasInFlight));
         }
 
+        SentPacket latest = null;
+        for (var acknowledged : result) {
+            var packet = acknowledged.packet();
+            feedback.acknowledged(metadata(packet), receivedAt, !acknowledged.wasInFlight());
+            if (acknowledged.wasInFlight()) latest = packet;
+        }
+        if (latest != null) sample(receivedAt - latest.sentAtNanos());
         return List.copyOf(result);
     }
 
@@ -143,6 +184,7 @@ public final class LossDetector {
                 entry.status = Status.LOST;
                 inFlightBytes -= entry.packet.wireBytes();
                 lost.add(entry.packet);
+                feedback.lost(metadata(entry.packet));
             }
         }
 
@@ -164,6 +206,7 @@ public final class LossDetector {
             if (entry.status == Status.IN_FLIGHT) {
                 inFlightBytes -= entry.packet.wireBytes();
                 abandonedInFlight.add(entry.packet);
+                feedback.discarded(metadata(entry.packet));
             }
 
             iterator.remove();
@@ -182,6 +225,7 @@ public final class LossDetector {
 
     public void clear() {
         packets.clear();
+        feedback.pathReset();
         inFlightBytes = 0;
     }
 

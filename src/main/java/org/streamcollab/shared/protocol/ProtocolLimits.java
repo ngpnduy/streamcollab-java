@@ -31,7 +31,7 @@ public final class ProtocolLimits {
 
     public static final int MAX_REASSEMBLY_MESSAGES = 8;
 
-    public static final int MAX_FILE_CHUNK_SIZE = MAX_APP_MESSAGE_BYTES - 155; // Khoảng 1000 bytes an toàn cho binary data
+    public static final int MAX_FILE_CHUNK_SIZE = MAX_APP_MESSAGE_BYTES - 155;
     
     public static final int MAX_FILENAME_LENGTH = 255;
     

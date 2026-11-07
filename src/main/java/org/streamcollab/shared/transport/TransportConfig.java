@@ -17,7 +17,7 @@ public record TransportConfig(
             ProtocolLimits.MAX_UDP_PAYLOAD_BYTES,
             ProtocolLimits.MAX_QUEUE_PACKETS,
             ProtocolLimits.MAX_QUEUE_PACKETS,
-            ProtocolLimits.MAX_QUEUE_PACKETS,
+            1,
             500,
             200,
             5000,

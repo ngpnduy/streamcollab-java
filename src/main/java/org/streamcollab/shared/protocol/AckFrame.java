@@ -13,7 +13,7 @@ public record AckFrame(
     private static final int FIXED_SIZE = Integer.BYTES * 2; // 8
     private static final int RANGE_SIZE = Long.BYTES * 2; // 16
 
-    private static final int MAX_ACK_RANGES = 
+    public static final int MAX_ACK_RANGES =
         (ProtocolLimits.MAX_UDP_PAYLOAD_BYTES
             - PacketHeader.HEADER_SIZE
             - ProtocolLimits.AUTH_TAG_SIZE

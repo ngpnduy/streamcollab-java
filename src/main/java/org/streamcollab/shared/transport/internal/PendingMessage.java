@@ -20,6 +20,11 @@ public final class PendingMessage {
 
     private final BitSet acknowledged;
     private int acknowledgedCount;
+    private final BitSet outstanding = new BitSet();
+
+    void reserveFragment(int index) { outstanding.set(index); }
+    boolean isReserved(int index) { return outstanding.get(index); }
+    int outstandingCount() { return outstanding.cardinality(); }
     private boolean terminal;
 
     private final CompletableFuture<SendReceipt> result;
@@ -103,6 +108,7 @@ public final class PendingMessage {
             return false;
         }
 
+        outstanding.clear(fragmentIndex);
         acknowledged.set(fragmentIndex);
         acknowledgedCount++;
         return true;

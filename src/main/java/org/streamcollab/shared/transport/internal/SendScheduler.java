@@ -77,11 +77,15 @@ public final class SendScheduler {
     // peek next segment, no taking from queue
     // later used to check credit/budget/I/O capacity
     public ScheduledSegment peekNext() {
+        return peekEligible(item -> true);
+    }
+
+    ScheduledSegment peekEligible(java.util.function.Predicate<ScheduledSegment> eligible) {
         for (int checked = 0; checked < SERVICE_ORDER.length; checked++) {
             ArrayDeque<ScheduledSegment> queue = queues.get(SERVICE_ORDER[cursor]);
 
-            if (!queue.isEmpty()) {
-                return queue.peekFirst();
+            for (ScheduledSegment item : queue) {
+                if (eligible.test(item)) return item;
             }
 
             advanceCursor();
@@ -95,13 +99,79 @@ public final class SendScheduler {
     public void removeHead(ScheduledSegment expected) {
         ArrayDeque<ScheduledSegment> queue = queues.get(SERVICE_ORDER[cursor]);
 
-        if (queue.peekFirst() != expected) {
+        if (!queue.removeFirstOccurrence(expected)) {
             throw new IllegalStateException("Scheduler head changed unexpectedly.");
         }
 
-        queue.removeFirst();
         size--;
         advanceCursor();
+    }
+
+    public boolean contains(
+        PendingMessage message,
+        int fragmentIndex
+    ) {
+        for (ArrayDeque<ScheduledSegment> queue: queues.values()) {
+            for (ScheduledSegment item: queue) {
+                if (item.message() == message
+                    && item.fragmentIndex() == fragmentIndex) {
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // return false when queue is full
+    // Caller must keep retry request to retry later
+    public boolean tryEnqueueRetry(
+        PendingMessage message,
+        int fragmentIndex,
+        StreamPurpose purpose
+    ) {
+        Objects.requireNonNull(message, "message");
+        Objects.requireNonNull(purpose, "purpose");
+
+        if (fragmentIndex < 0
+            || fragmentIndex >= message.segments().size()) {
+            throw new IllegalArgumentException("Invalid fragment index.");
+        }
+
+        if (message.isTerminal()
+            || message.isAcknowledged(fragmentIndex)) {
+            return false;
+        }
+
+        if (contains(message, fragmentIndex)) {
+            return true;
+        }
+
+        if (!canEnqueue(1)) {
+            return false;
+        }
+
+        queues.get(purpose).addLast(
+            new ScheduledSegment(message, fragmentIndex)
+        );
+
+        size++;
+        return true;
+    }
+
+    public void removeSegment(
+        PendingMessage message,
+        int fragmentIndex
+    ) {
+        for (ArrayDeque<ScheduledSegment> queue: queues.values()) {
+            int before = queue.size();
+
+            queue.removeIf(item ->
+                item.message() == message
+                && item.fragmentIndex() == fragmentIndex
+            );
+
+            size -= before - queue.size();
+        }
     }
 
     public void removeMessage(PendingMessage message) {
