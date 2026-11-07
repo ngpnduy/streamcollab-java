@@ -96,7 +96,7 @@ window.previewApi = (() => {
       }
     },
     reject(transfer) {
-      if (transfer.state === 'OFFERED') {
+      if (transfer.direction === 'RECEIVE' && transfer.state === 'OFFERED') {
         transfer.state = 'REJECTED';
         refresh();
       }
