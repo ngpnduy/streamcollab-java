@@ -1,0 +1,101 @@
+package org.streamcollab.shared.models;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+
+public class MessageSchemas {
+
+    // --- 1. SUPPLEMENT ENUMS ---
+
+    public enum TargetKind { GLOBAL, DIRECT }
+
+    public enum ReceiptStatus { ACCEPTED_BY_SERVER, DELIVERED_TO_RECIPIENT, FAILED }
+
+    public record Target(
+        @JsonProperty("kind") TargetKind kind,
+        @JsonInclude(JsonInclude.Include.NON_NULL) 
+        @JsonProperty("user_id") String userId
+    ) {}
+
+    public record UserSummary(
+        @JsonProperty("user_id") String userId, 
+        @JsonProperty("display_name") String displayName, 
+        @JsonProperty("status") String status
+    ) {}
+
+    // --- 2. CHAT & PRESENCE SCHEMAS ---
+
+    public record ChatSendBody(
+        @JsonProperty("message_id") String messageId,
+        @JsonProperty("target") Target target,
+        @JsonProperty("text") String text
+    ) implements AppMessage.MessageBody {}
+
+    public record ChatDeliverBody(
+        @JsonProperty("message_id") String messageId,
+        @JsonProperty("sender_id") String senderId,
+        @JsonProperty("text") String text,
+        @JsonProperty(value = "server_time", required = true) long serverTime
+    ) implements AppMessage.MessageBody {}
+
+    public record ChatReceiptBody(
+        @JsonProperty("message_id") String messageId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) 
+        @JsonProperty("recipient_id") String recipientId,
+        @JsonProperty("status") ReceiptStatus status
+    ) implements AppMessage.MessageBody {}
+
+    public record PresenceUpdateBody(
+        @JsonProperty(value = "revision", required = true) long revision,
+        @JsonProperty("users") List<UserSummary> users 
+    ) implements AppMessage.MessageBody {}
+
+    public record HeartbeatBody(
+        @JsonProperty(value = "timestamp", required = true) long timestamp
+    ) implements AppMessage.MessageBody {}
+
+    // --- 3. FILE TRANSFER SCHEMAS ---
+
+    public record FileOfferBody(
+        @JsonProperty("transfer_id") String transferId,
+        @JsonProperty("filename") String filename,
+        @JsonProperty(value = "size_bytes", required = true) long sizeBytes,
+        @JsonProperty(value = "chunk_size", required = true) int chunkSize,
+        @JsonProperty("sha256") String sha256
+
+    ) implements AppMessage.MessageBody {}
+
+    public record FileAcceptBody(
+        @JsonProperty("transfer_id") String transferId
+    ) implements AppMessage.MessageBody {}
+
+    public record FileRejectBody(
+        @JsonProperty("transfer_id") String transferId,
+        @JsonProperty("reason") String reason
+    ) implements AppMessage.MessageBody {}
+
+    public record FileChunkBody(
+        @JsonProperty("transfer_id") String transferId,
+        @JsonProperty(value = "chunk_index", required = true) long chunkIndex,
+        @JsonProperty(value = "offset", required = true) long offset
+        // field 'data' (byte[]) is deliberately excluded from this schema JSON
+        // because file chunk is not Base64 encoded on UDP
+        // MessageCodec will handle appending raw bytes in this metadata
+    ) implements AppMessage.MessageBody {}
+
+    public record FileFinishBody(
+        @JsonProperty("transfer_id") String transferId
+    ) implements AppMessage.MessageBody {}
+
+    public record FileCompleteBody(
+        @JsonProperty("transfer_id") String transferId,
+        @JsonProperty("verified_sha256") String verifiedSha256
+    ) implements AppMessage.MessageBody {}
+
+    public record FileCancelBody(
+        @JsonProperty("transfer_id") String transferId,
+        @JsonProperty("reason") String reason
+    ) implements AppMessage.MessageBody {}
+}
