@@ -1,0 +1,2 @@
+# Keep Bash scripts executable in Git Bash even when core.autocrlf=true.
+*.sh text eol=lf
