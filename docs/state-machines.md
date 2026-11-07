@@ -58,3 +58,20 @@ Every nonterminal state may transition to `FAILED` on session loss, I/O error or
 The diagram primarily describes the receiving side. The sender has a separate local snapshot and may only enter `COMPLETED` after authenticated `FILE_COMPLETE` from the authorized recipient via the server. A sender may remain at 100% byte progress while waiting for confirmation; it must not claim recipient verification has begun unless that information has actually been received.
 
 Cancellation and duplicate control messages are idempotent. Handle cancel/completion races by serialized state transitions, and never delete an already finalized user download as a delayed cancellation side effect.
+
+## Server session (Member 2)
+
+```mermaid
+stateDiagram-v2
+    [*] --> AWAITING_BIND: LOGIN ok over TLS
+    AWAITING_BIND --> ACTIVE: valid UDP_BIND proof
+    AWAITING_BIND --> ENDED: BIND_TIMEOUT / LOGOUT / REPLACED
+    ACTIVE --> ENDED: LOGOUT / HEARTBEAT_TIMEOUT / TRANSPORT_TIMEOUT / REPLACED / SERVER_SHUTDOWN
+    ENDED --> [*]
+```
+
+Only `ACTIVE` sessions are online in presence and may send or receive application traffic, and only from the bound UDP endpoint. A new login of the same user replaces the old session. Ending a session fails its pending direct messages and transfers toward the other party exactly once. Details, binding proof and cleanup order: [server.md](server.md).
+
+## Server relay transfer (Member 2)
+
+The server keeps its own relay view of each transfer: `OFFERED -> ACCEPTED -> TRANSFERRING -> FINISHED -> COMPLETED`, with terminal `REJECTED`, `CANCELLED` and `FAILED`. `FINISHED` means the sender's `FILE_FINISH` was forwarded; only a recipient `FILE_COMPLETE` carrying the offered SHA-256 reaches `COMPLETED`. See [server.md](server.md) section 6.

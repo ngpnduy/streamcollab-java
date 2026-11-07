@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant A as Client Agent
+    participant S as Server (ControlServer / SessionManager)
+    participant T as Server TransportAdapter (UDP)
+    A->>S: TLS handshake (verify CA + SAN)
+    A->>S: HELLO {protocol_version: 1}
+    S-->>A: HELLO_ACK {udp_port, heartbeat_interval_ms, ...}
+    A->>S: LOGIN {username, password}
+    S->>S: PBKDF2 verify, create session (AWAITING_BIND)
+    S->>T: installSessionKeys(session, key_material)
+    S-->>A: LOGIN_OK {session_id, bind_key, key_material}
+    A->>T: UDP_BIND {session_id, nonce, HMAC(bind_key, ...)} (AEAD)
+    T->>S: onBind -> verify proof, nonce, record endpoint (ACTIVE)
+    S-->>A: UDP_BIND_OK
+    S-->>A: PRESENCE_UPDATE {revision, users} (coalesced, to everyone)
+    loop every heartbeat_interval_ms
+        A->>T: HEARTBEAT {timestamp}
+        T->>S: touch(session)
+        S-->>A: HEARTBEAT {timestamp, server_time}
+    end
+    Note over S: no message for session_timeout_ms -> HEARTBEAT_TIMEOUT
+    S->>S: end session: fail pending DMs/transfers, presence update, release keys

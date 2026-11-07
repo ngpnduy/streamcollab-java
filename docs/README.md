@@ -6,6 +6,7 @@ These documents capture the team-approved design as of 2026-10-28. Approval of t
 |---|---|---|
 | [Decisions](decisions.md) | Adopted choices and unresolved questions | Member 2 |
 | [Architecture](architecture.md) | Components, boundaries, security, data paths | Member 2 |
+| [Server](server.md) | Control protocol, UDP binding, routing, file relay, concurrency, bounds, transport seam | Member 2 |
 | [Java development](java-development.md) | Build, packages, concurrency, naming | Member 2; all members review |
 | [Module interfaces](module-interfaces.md) | Java mapping and integration behavior | Member 1; affected owners review |
 | [Protocol](protocol.md) | Message semantics and wire-spec completion checklist | Member 1 |
