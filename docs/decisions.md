@@ -14,24 +14,25 @@ Date: 2026-10-28. Coordinator: Member 2.
 | D06 | Browser UI + localhost Java HTTP agent | Accepted team interpretation. Implement a restricted HTTP subset over JDK sockets, without frameworks/WebSockets. Instructor confirmation remains open. |
 | D07 | CUBIC with pacing | Accepted target. Exact required depth needs instructor clarification. Flow control is separate; a simple window/rate limiter is only a prototype. |
 | D08 | JSSE/JCA/JCE; AES-GCM for UDP | Accepted. Standard crypto, directional session keys, authenticated headers, unique nonce per send, replay protection. Server can decrypt content. |
-| D09 | Pre-created accounts, salted password hashes | Accepted. No registration UI. Hash parameters/storage schema remain open for Members 2/3. |
+| D09 | Pre-created accounts, salted password hashes | Accepted. No registration UI. Server side resolved by Member 2: PBKDF2-HMAC-SHA256 (JDK), 210 000 iterations, 16-byte random salt, 32-byte key, stored as `pbkdf2-sha256$iter$salt$hash` in Git-ignored `config/accounts.properties` created by `AccountTool`. |
 | D10 | Development CA and explicit trust configuration | Accepted. Validate certificates and expected server identity; no trust-all fallback. |
 | D11 | HTML/CSS/plain browser JavaScript | Accepted. No frontend framework required; communicate only with the local agent. |
 | D12 | No automatic resume, persistent chat, multi-server, read receipts or group administration | Accepted baseline scope. Reconnect creates a fresh session and interrupted operations fail explicitly. |
 | D13 | One shared protocol/security implementation | Accepted. Server and client import the same Java packages; no copied codecs or reliability code. |
+| D14 | Chat delivery semantics and slow consumers (Member 2, 2026-11-08 review) | **Proposed, needs Members 1/3/5 agreement.** `ACCEPTED_BY_SERVER` = server accepted the message and queued it for every recipient online at that moment (global) or for the one recipient (direct); only `DELIVERED_TO_RECIPIENT` (direct) means the recipient agent has it. Per-recipient outbound queues are bounded; overflow disconnects that client with `SLOW_CONSUMER` instead of silently dropping. Chat is delivered under the server-namespaced ID `sender:message_id`; client IDs need only be unique per client. See [server.md](server.md) sections 5, 6, 8. |
 
 ## Open decisions and ownership
 
 | Item | Owners | Must be resolved before |
 |---|---|---|
 | Instructor clarification on D05/D06/D07 and permitted socket/crypto APIs | Member 2 with group | Final compliance claim; adapt affected implementation if necessary |
-| Exact JDK 21 distribution/patch and Maven 3.9 patch | Member 2 | Shared development environment setup |
-| JSON serialization and test dependency versions | Members 1/2/5 | Codec implementation and executable tests |
+| Exact JDK 21 distribution/patch and Maven 3.9 patch | Member 2 | **Proposed:** any OpenJDK 21.0.x build (server verified on 21.0.12) and Maven 3.9.x (3.9.11). Each member records `java -version` / `mvn -version` in their test evidence. |
+| JSON serialization and test dependency versions | Members 1/2/5 | **Resolved:** Jackson 2.17.2 (Member 1, shared `MessageCodec`) and JUnit Jupiter 5.11.4 + Surefire 3.5.2 (Member 2, server tests) are pinned in `pom.xml`. UDP application messages on the server go through `MessageCodec`/`FileChunkCodec` via `server.app.WireMapping` (D13). The server's TLS control channel uses `TcpFrames` framing with a small JSON reader for its own HELLO/LOGIN messages. |
 | Exact wire header offsets, type IDs, segmentation and ACK encoding | Member 1 with Members 3/4 | Production packet encoding |
-| Key installation/binding handshake, nonce layout and replay window | Members 2/3 with Member 1 | Encrypted UDP integration |
+| Key installation/binding handshake, nonce layout and replay window | Members 2/3 with Member 1 | **Binding proposed** in [server.md](server.md) sections 2-3 (32-byte `key_material` + `bind_key` in LOGIN_OK, HMAC bind proof, single-use nonces). AEAD nonce layout and replay window remain Member 3's. |
 | Congestion feedback metadata, loss/RTT rules and CUBIC parameters | Members 1/4 | Congestion implementation |
-| Account hash parameters and TLS certificate creation workflow | Members 2/3 | Authentication integration |
-| All resource caps and timeout/dedup retention limits | Relevant owners, coordinated by Member 2 | Integration beyond mocks |
+| Account hash parameters and TLS certificate creation workflow | Members 2/3 | **Server side resolved:** see D09; `scripts/gen-dev-certs` creates a dev CA, a server certificate with SAN localhost/127.0.0.1(/LAN IP) and `config/certs/client-truststore.p12`. Member 3 confirms the client trust configuration. |
+| All resource caps and timeout/dedup retention limits | Relevant owners, coordinated by Member 2 | **Server caps defined** in `config/server.example.properties` and [server.md](server.md) section 8. Transport, client, HTTP and file-service caps remain with their owners. |
 | HTTP token bootstrap, framing limits and upload quotas | Members 3/5 | Real HTTP bridge |
 
 Default ports: TCP 9000, UDP 9001, local HTTP 8080. Initial UDP payload cap is 1200 bytes including application protocol header and crypto tag. Heartbeat interval is 2000 ms and expiry is 10000 ms. Local HTTP long polling waits at most 25000 ms. These are tunable team defaults, not assignment requirements.

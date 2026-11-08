@@ -2,7 +2,7 @@
 
 This is a report plan, not a completed PDF or an implementation claim.
 
-1. **System architecture — Member 2:** topology, Java concurrency, module boundaries and trust model.
+1. **System architecture — Member 2:** topology, Java concurrency, module boundaries and trust model. Draft: [member2-server-draft.md](member2-server-draft.md).
 2. **Protocol specification — Member 1:** exact finalized packet layout, types, ACK/retry/ordering, flow control and limits.
 3. **Authentication/security — Member 3:** TLS trust, account verification, key setup, nonce/replay behavior and local HTTP boundary.
 4. **Message/file sequences — Members 1 and 4:** reuse diagram sources, explain transport receipt versus final delivery.

@@ -145,3 +145,7 @@ The binary FILE_CHUNK envelope contains version 1 (one byte), UTF-8 transfer ID 
 For socket-free client/server service tests, construct the test fixture `new MockTransportPair("alice", "server")` and inject `client()` or `server()` as a `ReliableTransport`. Each endpoint has a bounded receive queue. Use the UDP checks for retransmission and wire behavior.
 
 Production TLS, UDP key installation, nonce/replay policy and verified binding require the security/session implementations. Congestion policy requires the controller implementation. Relay backpressure and recipient delivery receipts require the server and destination agent. The plaintext framing fixture lives only in the tests.
+
+## Server control channel and UDP binding (Member 2)
+
+The TLS control channel uses the same framing as `TcpFrames` (unsigned 32-bit big-endian length, 1–65536 bytes, UTF-8 JSON). Its HELLO/LOGIN/PING/LOGOUT exchange, the `bind_key`/`key_material` issued in `LOGIN_OK`, and the proposed HMAC endpoint-binding proof are specified in [server.md](server.md) sections 2–3. The server-side mapping between `MessageCodec`/`FileChunkCodec` and the server's message records is `org.streamcollab.server.app.WireMapping` ([server.md](server.md) section 5).

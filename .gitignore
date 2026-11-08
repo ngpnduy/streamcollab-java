@@ -14,6 +14,7 @@ runtime/*
 !runtime/.gitkeep
 config/local*.properties
 config/accounts*.json
+config/accounts*.properties
 config/certs/*
 !config/certs/.gitkeep
 *.p12
