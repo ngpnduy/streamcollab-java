@@ -26,6 +26,8 @@ import static org.streamcollab.shared.models.AppMessage.MessageType.*;
  */
 public final class ClientAgentIntegrationCheck {
     private static int checks;
+    private static final ConcurrentLinkedQueue<SecureUdpBinding> bindings = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<Throwable> uncaught = new ConcurrentLinkedQueue<>();
     static void check(boolean ok, String reason) { checks++; if (!ok) throw new AssertionError(reason); }
     static void await(BooleanSupplier ready, String reason) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
@@ -71,6 +73,7 @@ public final class ClientAgentIntegrationCheck {
             var identity=(FixtureIdentity)authenticated;
             var bound=SecureUdpBinding.fromVerifiedEndpoint("server",identity.socket,
                 new InetSocketAddress("127.0.0.1",identity.port),identity.wire,identity.id,identity.secret,PeerRole.CLIENT,feedback());
+            bindings.add(bound);
             identity.transferred=true;
             ReliableTransport underlying=bound.transport();
             return new Binding() {
@@ -117,6 +120,7 @@ public final class ClientAgentIntegrationCheck {
                 try {
                     var binding=SecureUdpBinding.fromVerifiedEndpoint(user,udp,new InetSocketAddress("127.0.0.1",remote),session,
                         "fixture-"+session,secret,PeerRole.SERVER,feedback());
+                    bindings.add(binding);
                     peer=new Peer(user,binding,socket); peers.put(user,peer);
                     TcpFrames.write(socket.getOutputStream(),frame(Map.of("fixture_session",session,"fixture_port",udp.getLocalPort(),
                         "fixture_secret",Base64.getEncoder().encodeToString(secret))));
@@ -202,6 +206,9 @@ public final class ClientAgentIntegrationCheck {
         await(()->"ONLINE".equals(data(agent).get("connection_state")),"verified TLS + fixture binding ONLINE");
     }
     public static void main(String[] args) throws Exception {
+        var previousHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> uncaught.add(failure));
+        try {
         var tls=context(args[0],args[1]);
         var connector=new TlsControlChannelFactory(tls,Duration.ofSeconds(3),Duration.ofSeconds(3));
         var provider=new Provider();
@@ -275,6 +282,10 @@ public final class ClientAgentIntegrationCheck {
             login(alice,server,"charlie");
             check(records(alice,"recent_outbound").isEmpty() && records(alice,"recent_received").isEmpty(),"switching account clears previous chat history");
         }
+        for (var binding : bindings) binding.termination().toCompletableFuture().get(5,TimeUnit.SECONDS);
+        if (!uncaught.isEmpty()) throw new AssertionError("Uncaught background failure during integration/teardown", uncaught.peek());
         System.out.println("PASS: "+checks+" Client Agent integration assertions (real TLS/encrypted UDP, scripted TEST server; no Member 2 production protocol)");
+        System.out.println("PASS: all UDP bindings terminated; no uncaught background exception");
+        } finally { Thread.setDefaultUncaughtExceptionHandler(previousHandler); }
     }
 }

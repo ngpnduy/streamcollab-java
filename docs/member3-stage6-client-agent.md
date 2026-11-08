@@ -185,3 +185,13 @@ keys over verified TLS, supplies test endpoints, relays messages and checks
 recipient receipts. It tests real crypto/UDP and client orchestration, but its
 endpoint setup is **not a production HMAC binding protocol or account server**.
 See [verification evidence](test-results/member3-stage6.md).
+
+## Teardown follow-up
+
+Member 5 verified the `b4cda86` launcher and 41 Stage-6 assertions on Windows,
+then reported an uncaught worker-close race. The transport now rejects offers
+after worker close without throwing, terminates owners with typed I/O failure,
+and defers crypto destruction until owner/send-worker cleanup finishes.
+`SecureUdpBinding.termination()` exposes completion without blocking close.
+Stage 6 now includes deterministic teardown regression checks and awaits all
+bindings before printing success. See [reproduction/fix and Windows retest](test-results/member3-udp-teardown.md).

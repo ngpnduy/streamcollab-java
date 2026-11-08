@@ -46,7 +46,9 @@ public final class UdpSendWorker implements AutoCloseable {
         boolean offerOwned(long packetNumber, byte[] datagram) {
             synchronized(lifecycleLock) {
                 if (!accepting) {
-                    throw new IllegalStateException("UDP send worker is closed.");
+                    // Closing can race with the peer owner's isOpen check. No
+                    // ownership/result slot is acquired for a rejected offer.
+                    return false;
                 }
 
                 if (occupied) {

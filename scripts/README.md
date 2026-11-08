@@ -37,3 +37,9 @@ See [verification scope and Windows retest checklist](../docs/test-results/2026-
 
 See [Stage-6 handoff](../docs/member3-stage6-client-agent.md). These new Maven
 scripts were tested on macOS; Windows execution still needs independent retest.
+
+Stage-6 teardown follow-up: `test-member3-stage6.sh` now runs five deterministic
+shutdown regressions before integration, and waits for all UDP bindings to
+terminate without uncaught background errors. Member 5 confirmed the Windows
+launcher at `b4cda86`; the new teardown patch still needs Windows retest. See
+[teardown evidence](../docs/test-results/member3-udp-teardown.md).
