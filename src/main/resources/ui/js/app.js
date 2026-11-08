@@ -2,6 +2,7 @@
 
 const byId = id => document.getElementById(id);
 const busyButtons = new WeakSet();
+let retryCommand, historyUser;
 
 function element(tag, text, className) {
   const item = document.createElement(tag);
@@ -34,16 +35,16 @@ function userName(userId) {
 const selectedTarget = () => byId('target').value === '__direct__' ? byId('direct-user').value.trim() : byId('target').value;
 
 function renderPeople() {
-  byId('online-count').textContent = api.mode === 'agent' ? 'Unavailable' : uiState.users.length;
+  byId('online-count').textContent = api.mode === 'agent' && !uiState.presenceAvailable ? 'Unavailable' : uiState.users.length;
   const people = uiState.users.map(user => {
     const person = element('div', '', 'person');
     const details = element('span', user.name);
-    details.append(element('small', 'Online'));
+    details.append(element('small', user.status || 'Online'));
     person.append(element('span', user.name.charAt(0).toUpperCase(), 'avatar'), details);
     return person;
   });
   byId('users').replaceChildren(...people);
-  if (api.mode === 'agent') byId('users').append(element('p', 'The people list is not available yet. You can still send a direct message using a user ID.', 'helper'));
+  if (api.mode === 'agent' && !uiState.presenceAvailable) byId('users').append(element('p', 'The people list is not available yet. You can still send a direct message using a user ID.', 'helper'));
 }
 
 function renderRecipientPicker() {
@@ -69,7 +70,7 @@ function renderMessages() {
   }
   const messages = visible.map(message => {
     const card = element('article', '', 'message');
-    const recipient = message.target ? `To ${userName(message.target)} · ` : '';
+    const recipient = message.target && !message.sender ? `To ${userName(message.target)} · ` : '';
     card.append(element('p', message.text), element('small', `${message.sender ? message.sender + ' · ' : ''}${recipient}${message.status}${message.errorCode ? ' · ' + message.errorCode : ''}`));
     return card;
   });
@@ -122,6 +123,15 @@ function renderTransfers() {
 }
 
 function render() {
+  if (uiState.user && historyUser && uiState.user !== historyUser) {
+    byId('text').value = ''; byId('direct-user').value = ''; byId('target').value = '';
+    retryCommand = undefined;
+  }
+  if (uiState.user) historyUser = uiState.user;
+  if (api.mode === 'agent') byId('mode-note').textContent = uiState.simulated
+    ? 'Development mock: login and chat receipts are simulated.'
+    : uiState.sessionProviderReady === false ? 'Server login is not configured for this agent yet.'
+    : 'Chat uses the configured Java session. File sharing is not available yet.';
   byId('connection').classList.toggle('online', uiState.connection === 'ONLINE');
   byId('connection').lastChild.textContent = ` ${presentation.connectionLabel(uiState.connection)}`;
   byId('login-panel').hidden = Boolean(uiState.user);
@@ -149,7 +159,6 @@ byId('login').onsubmit = event => {
     } finally { byId('password').value = ''; }
   });
 };
-let retryCommand;
 byId('chat').onsubmit = event => {
   event.preventDefault();
   const text = byId('text').value.trim();
@@ -170,7 +179,9 @@ byId('file-form').onsubmit = event => {
 };
 byId('incoming').onclick = event => whileBusy(event.target, () => api.incoming());
 byId('reconnect').onclick = event => whileBusy(event.target, () => api.reconnect());
-byId('logout').onclick = event => whileBusy(event.target, async () => { await api.logout(); retryCommand = undefined; });
+byId('logout').onclick = event => whileBusy(event.target, async () => {
+  await api.logout(); retryCommand = undefined; byId('text').value = ''; byId('direct-user').value = '';
+});
 if (api.mode === 'preview') {
   byId('mode-title').textContent = 'Preview mode';
   byId('mode-note').textContent = 'Try the screens with sample data. Messages and files stay in this preview.';

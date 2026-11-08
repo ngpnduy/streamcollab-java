@@ -35,7 +35,7 @@ ACK processing tracks transport receipt, not application delivery. Receiver admi
 
 ```text
 CHAT_SEND       {message_id, target, text}
-CHAT_DELIVER    {message_id, sender_id, text, server_time}
+CHAT_DELIVER    {message_id, sender_id, target, text, server_time}
 CHAT_RECEIPT    {message_id, recipient_id?, status}
 PRESENCE_UPDATE {revision, users}
 HEARTBEAT      {timestamp}
@@ -149,3 +149,14 @@ Production TLS, UDP key installation, nonce/replay policy and verified binding r
 ## Server control channel and UDP binding (Member 2)
 
 The TLS control channel uses the same framing as `TcpFrames` (unsigned 32-bit big-endian length, 1–65536 bytes, UTF-8 JSON). Its HELLO/LOGIN/PING/LOGOUT exchange, the `bind_key`/`key_material` issued in `LOGIN_OK`, and the proposed HMAC endpoint-binding proof are specified in [server.md](server.md) sections 2–3. The server-side mapping between `MessageCodec`/`FileChunkCodec` and the server's message records is `org.streamcollab.server.app.WireMapping` ([server.md](server.md) section 5).
+
+## Member 3 delivery metadata integration (2026-11-07)
+
+`CHAT_DELIVER.body.target` is now required by MessageCodec. GLOBAL has only kind;
+DIRECT has kind and the intended recipient's user_id. `server_time` on the wire
+is a nonnegative epoch-millisecond integer. HTTP renders it as an ISO timestamp.
+This is a shared schema extension for Members 1/2 to review when integrating
+server routing; older deliveries without target are rejected by the new codec.
+It does not change the packet layout or fabricate a LOGIN_OK/binding schema.
+See [Client Agent handoff](member3-stage6-client-agent.md) for the provider seam,
+receipt boundary, heartbeat defaults and exact HTTP/UI payloads.

@@ -15,13 +15,13 @@ public class MessageSchemas {
 
     public record Target(
         @JsonProperty("kind") TargetKind kind,
-        @JsonInclude(JsonInclude.Include.NON_NULL) 
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonProperty("user_id") String userId
     ) {}
 
     public record UserSummary(
-        @JsonProperty("user_id") String userId, 
-        @JsonProperty("display_name") String displayName, 
+        @JsonProperty("user_id") String userId,
+        @JsonProperty("display_name") String displayName,
         @JsonProperty("status") String status
     ) {}
 
@@ -37,19 +37,25 @@ public class MessageSchemas {
         @JsonProperty("message_id") String messageId,
         @JsonProperty("sender_id") String senderId,
         @JsonProperty("text") String text,
-        @JsonProperty(value = "server_time", required = true) long serverTime
-    ) implements AppMessage.MessageBody {}
+        @JsonProperty(value = "server_time", required = true) long serverTime,
+        @JsonProperty("target") Target target
+    ) implements AppMessage.MessageBody {
+        /** Source compatibility only; real delivery encoding requires target metadata. */
+        public ChatDeliverBody(String messageId, String senderId, String text, long serverTime) {
+            this(messageId, senderId, text, serverTime, null);
+        }
+    }
 
     public record ChatReceiptBody(
         @JsonProperty("message_id") String messageId,
-        @JsonInclude(JsonInclude.Include.NON_NULL) 
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonProperty("recipient_id") String recipientId,
         @JsonProperty("status") ReceiptStatus status
     ) implements AppMessage.MessageBody {}
 
     public record PresenceUpdateBody(
         @JsonProperty(value = "revision", required = true) long revision,
-        @JsonProperty("users") List<UserSummary> users 
+        @JsonProperty("users") List<UserSummary> users
     ) implements AppMessage.MessageBody {}
 
     public record HeartbeatBody(

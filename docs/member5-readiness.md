@@ -1,6 +1,6 @@
 # Member 5 implementation readiness
 
-Status (2026-11-06): supplied ZIP UI reviewed and integrated with Java mock login/chat/state/events. 46 bridge assertions, 19 mock assertions and 10 JS tests passed; browser checks recorded. Real application E2E remains pending. File/presence adapters are not implemented, and incoming conversation routing needs target metadata. See [review and evidence](member5-ui-api-review.md) and [current API contract](local-http-api.md).
+Status (2026-11-07): group ZIP merged and Stage-6 Client Agent/dispatcher added. Real TLS/encrypted UDP tested against a scripted server fixture; production Member 2 login/binding provider and Member 4 file service remain absent. Incoming GLOBAL/DIRECT metadata and trusted presence are implemented. See [Stage-6 handoff](member3-stage6-client-agent.md) and [verification](test-results/member3-stage6.md).
 
 ## Work order
 

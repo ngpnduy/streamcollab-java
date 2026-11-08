@@ -49,7 +49,6 @@ import org.streamcollab.shared.protocol.FileChunkCodec;
  *   <li>Forwarded {@code FILE_OFFER} cannot carry {@code sender_id}; top-level {@code recipient_id} is
  *       the addressed recipient. Proposal: optional {@code sender_id} in {@code FileOfferBody}.</li>
  *   <li>{@code CHAT_RECEIPT FAILED} cannot carry the error code. Proposal: optional {@code error}.</li>
- *   <li>{@code CHAT_DELIVER} has no target; the client distinguishes global/direct by the stream.</li>
  * </ul>
  * All decoders reject malformed input with {@link IllegalArgumentException} (map to PROTOCOL_ERROR).
  */
@@ -151,7 +150,9 @@ public final class WireMapping {
     public static Encoded encode(Messages.Outbound m, String recipientUserId) {
         return switch (m) {
             case Messages.ChatDeliver d -> shared(MessageType.CHAT_DELIVER, new ChatDeliverBody(d.messageId(),
-                    d.senderId(), d.text(), d.serverTime().toEpochMilli()));
+                    d.senderId(), d.text(), d.serverTime().toEpochMilli(),
+                    new MessageSchemas.Target(MessageSchemas.TargetKind.valueOf(d.target().kind().name()),
+                            d.target().userId())));
             case Messages.ChatReceipt r -> shared(MessageType.CHAT_RECEIPT, new ChatReceiptBody(r.messageId(),
                     r.recipientId(), ReceiptStatus.valueOf(r.status().name())));
             case Messages.PresenceUpdate p -> {

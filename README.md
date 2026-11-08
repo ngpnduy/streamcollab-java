@@ -14,6 +14,23 @@ A five-person Computer Networks assignment: a Java client-server collaboration a
 
 The server currently runs in *control-only* mode: the TLS handshake and login work (assignment steps 2-3) and can be checked with the included probe. UDP sessions bind once a `TransportAdapter` wrapping `UdpTranport` + `UdpSessionCrypto` is configured ([server.md](docs/server.md) section 9).
 
+## Run and verify
+
+```sh
+bash scripts/run-mock-agent.sh      # JDK 21; simulated login/chat receipts
+bash scripts/run-agent.sh           # JDK 21 + Maven; real orchestration, no fake login
+bash scripts/test-member3-stage6.sh # TLS/encrypted UDP integration with TEST-only server
+bash scripts/check-member1.sh       # protocol and transport checks
+bash scripts/test-member3-stage5.sh # HTTP bridge/mock checks
+node --test src/test/js/*.test.js
+```
+
+Open the private URL from the chosen launcher; do not share its token. The
+agent discovers a `ClientSessionProvider` using Java ServiceLoader. The team-server provider
+is still pending; the control-channel contract is documented in docs/server.md. See
+[Member 3 integration/handoff](docs/member3-stage6-client-agent.md) for the
+provider interface, launch setup, exact event examples and remaining gates.
+
 ## Agreed stack
 
 - Java 21, Maven, JDK sockets and virtual threads. Jackson for the shared JSON codec; JUnit 5 for the server tests.

@@ -94,16 +94,24 @@ public final class MessageCodec {
                 if (b.target().kind() == TargetKind.DIRECT) id(b.target().userId());
                 else require(b.target().userId() == null);
             }
-            case ChatDeliverBody b -> { id(b.messageId()); id(b.senderId()); text(b.text()); require(b.serverTime() >= 0); }
+            case ChatDeliverBody b -> {
+                id(b.messageId()); id(b.senderId()); text(b.text()); require(b.serverTime() >= 0);
+                require(b.text().getBytes(StandardCharsets.UTF_8).length <= 4096);
+                require(b.target() != null && b.target().kind() != null);
+                if (b.target().kind() == TargetKind.DIRECT) id(b.target().userId());
+                else require(b.target().userId() == null);
+            }
             case ChatReceiptBody b -> {
                 id(b.messageId()); require(b.status() != null);
                 if (b.recipientId() != null || b.status() == ReceiptStatus.DELIVERED_TO_RECIPIENT) id(b.recipientId());
             }
             case HeartbeatBody b -> require(b.timestamp() >= 0);
             case PresenceUpdateBody b -> {
-                require(b.revision() >= 0 && b.users() != null);
+                require(b.revision() >= 0 && b.users() != null && b.users().size() <= 1024);
+                var seen = new java.util.HashSet<String>();
                 for (var user : b.users()) {
                     require(user != null); id(user.userId()); text(user.displayName()); text(user.status());
+                    require(seen.add(user.userId()));
                 }
             }
             case FileOfferBody b -> {

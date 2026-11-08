@@ -13,7 +13,7 @@ public final class ApplicationWireCheck {
         String hash = "ab".repeat(32);
         var messages = List.of(
             new AppMessage(CHAT_SEND, "r", new ChatSendBody("m", new Target(TargetKind.DIRECT, "b"), "Xin chào")),
-            new AppMessage(CHAT_DELIVER, null, new ChatDeliverBody("m", "a", "hello", 12)),
+            new AppMessage(CHAT_DELIVER, null, new ChatDeliverBody("m", "a", "hello", 12, new Target(TargetKind.DIRECT, "b"))),
             new AppMessage(CHAT_RECEIPT, null, new ChatReceiptBody("m", null, ReceiptStatus.ACCEPTED_BY_SERVER)),
             new AppMessage(PRESENCE_UPDATE, null, new PresenceUpdateBody(1, List.of(new UserSummary("a","A","online")))),
             new AppMessage(HEARTBEAT, null, new HeartbeatBody(0)),
@@ -32,6 +32,7 @@ public final class ApplicationWireCheck {
 
         for (String json : List.of(
                 "{\"type\":\"HEARTBEAT\",\"body\":{}}",
+                "{\"type\":\"CHAT_DELIVER\",\"body\":{\"message_id\":\"m\",\"sender_id\":\"a\",\"text\":\"legacy without routing\",\"server_time\":1}}",
                 "{\"type\":\"HEARTBEAT\",\"body\":{\"timestamp\":-1}}",
                 "{\"type\":\"HEARTBEAT\",\"body\":{\"timestamp\":1},\"type\":\"HEARTBEAT\"}",
                 "{\"type\":\"FILE_ACCEPT\",\"body\":{\"transfer_id\":9}}",

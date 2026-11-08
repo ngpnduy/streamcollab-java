@@ -23,6 +23,8 @@ public final class AgentBridgeApi {
         CompletionStage<?> login(ServerEndpoint endpoint, LoginCredentials credentials);
         void logout();
         default String currentUserId() { return null; }
+        default String mode() { return "live"; }
+        default boolean sessionProviderReady() { return true; }
     }
     public record Reply(int status, Object body) { }
     private final LoginGateway gateway;
@@ -30,6 +32,39 @@ public final class AgentBridgeApi {
     private final AgentEventJournal journal;
     private final Object lock=new Object();
     private String chatCursor;
+    private long presenceRevision = -1;
+    private List<Map<String,Object>> onlineUsers = List.of();
+    private String historyOwner;
+    private String connectionReason = "INITIAL";
+
+    /** Call only after authenticated account identity is known, before publishing ONLINE. */
+    public void onAuthenticatedUser(String userId) {
+        synchronized (lock) {
+            if (userId == null || userId.isBlank()) throw ApiProblem.invalid();
+            if (historyOwner != null && !historyOwner.equals(userId)) {
+                chat.clearHistory();
+                chatCursor = chat.snapshot().cursor();
+                journal.reset(); // invalidate any browser page containing the previous account
+            }
+            historyOwner = userId;
+        }
+    }
+
+    /** Internal trusted dispatcher boundary: guard late callbacks under the snapshot lock. */
+    public void sessionUpdate(java.util.function.BooleanSupplier current, Runnable action) {
+        synchronized (lock) { if (current.getAsBoolean()) action.run(); }
+    }
+
+    public void onPresenceUpdate(long revision, List<Map<String,Object>> users) {
+        synchronized (lock) {
+            if (revision < 0 || users.size() > 1024) throw ApiProblem.invalid();
+            if (revision <= presenceRevision) return;
+            onlineUsers = users.stream().map(Map::copyOf).toList();
+            presenceRevision = revision;
+            journal.append("PRESENCE_CHANGED", Instant.now(), Map.of("revision", revision,
+                    "users", onlineUsers, "available", true));
+        }
+    }
 
     public AgentBridgeApi(LoginGateway gateway, ChatService chat, AgentEventJournal journal) {
         this.gateway=Objects.requireNonNull(gateway);
@@ -39,6 +74,7 @@ public final class AgentBridgeApi {
     }
     public void onConnectionTransition(ConnectionTransition transition) {
         synchronized(lock) {
+            connectionReason = transition.reason();
             journal.append("CONNECTION_CHANGED",transition.timestamp(),Map.of(
                 "previous",transition.previous().name(), "connection_state",transition.current().name(),
                 "reason",transition.reason()));
@@ -59,15 +95,27 @@ public final class AgentBridgeApi {
         }
     }
     public void onSessionLost() {
-        synchronized(lock) { chat.onSessionEnded(); syncChat(); }
+        synchronized(lock) {
+            chat.onSessionEnded(); syncChat();
+            presenceRevision = -1; onlineUsers = List.of();
+            journal.append("PRESENCE_CHANGED", Instant.now(), Map.of("revision", 0,
+                    "users", onlineUsers, "available", false));
+        }
     }
     private static Map<String,Object> target(ChatTarget t) {
         if (t instanceof ChatTarget.Direct d) return Map.of("kind","DIRECT","user_id",d.userId());
         return Map.of("kind","GLOBAL");
     }
     private static Map<String,Object> delivery(ChatDelivery d) {
-        return Map.of("message_id",d.messageId(),"sender_id",d.senderId(),
-                "text",d.text(),"server_time",d.serverTime().toString());
+        Map<String,Object> result = new LinkedHashMap<>();
+        result.put("message_id", d.messageId()); result.put("sender_id", d.senderId());
+        result.put("text", d.text()); result.put("server_time", d.serverTime().toString());
+        if (d.target() != null) {
+            result.put("target", target(d.target()));
+            result.put("conversation_kind", d.target() instanceof ChatTarget.Direct ? "DIRECT" : "GLOBAL");
+            if (d.target() instanceof ChatTarget.Direct) result.put("conversation_peer_id", d.senderId());
+        }
+        return result;
     }
     private static Map<String,Object> status(ChatStatusView st) {
         Map<String,Object> r=new LinkedHashMap<>();
@@ -119,10 +167,14 @@ public final class AgentBridgeApi {
         try {creds=new LoginCredentials(username,chars);}
         finally {java.util.Arrays.fill(chars,'\0');}
         synchronized(lock) {
-            if (gateway.state()!=ConnectionState.DISCONNECTED)
+            if (gateway.state()!=ConnectionState.DISCONNECTED && gateway.state()!=ConnectionState.RECONNECTING
+                    && gateway.state()!=ConnectionState.FAILED)
                 {creds.close(); throw new ApiProblem(409,"INVALID_STATE",false);}
             try {
                 gateway.login(new ServerEndpoint(host,l.intValue()),creds);
+            } catch (ApiProblem problem) {
+                creds.close();
+                throw problem;
             } catch (RuntimeException problem) {
                 creds.close();
                 throw new ApiProblem(409,"INVALID_STATE",false);
@@ -134,8 +186,7 @@ public final class AgentBridgeApi {
         MiniJson.keys(request);
         synchronized(lock) {
             gateway.logout();
-            chat.onSessionEnded();
-            syncChat();
+            onSessionLost();
             return new Reply(200, Map.of("connection_state", gateway.state().name()));
         }
     }
@@ -169,7 +220,13 @@ public final class AgentBridgeApi {
             for (ChatStatusView st:snapshot.recentOutbound()) outbound.add(status(st));
             Map<String,Object> view=new LinkedHashMap<>();
             view.put("connection_state", gateway.state().name());
+            view.put("connection_reason", connectionReason);
+            view.put("agent_mode", gateway.mode());
+            view.put("session_provider_ready", gateway.sessionProviderReady());
             view.put("current_user_id",gateway.currentUserId());
+            view.put("presence_available", presenceRevision >= 0);
+            view.put("presence_revision", presenceRevision >= 0 ? presenceRevision : null);
+            view.put("online_users", onlineUsers);
             view.put("recent_received",received);
             view.put("recent_outbound",outbound);
             view.put("transfers",List.of()); // Member 4 file adapter not wired yet.

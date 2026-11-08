@@ -22,11 +22,13 @@ remote file. No fallback to preview occurs when agent authentication fails.
 `api.js` bootstraps the token and adapts HTTP snapshots/events;
 `presentation.js` supplies labels/filtering; `app.js` renders text and controls.
 
-Java bridge limitations are visible: presence is unavailable, direct chat uses
-an exact user ID entered by the user, and file controls are disabled because
-file endpoints return 501. Incoming deliveries lack channel/target metadata,
-so they appear only in aggregate Recent activity, without guessing a direct
-conversation. Real incoming conversation routing requires an API extension.
+Stage-6 real agent: `bash scripts/run-agent.sh` (Maven required). Login needs
+Member 2's ClientSessionProvider, otherwise HTTP 503 is returned. Trusted
+presence populates the people list; exact user ID entry remains available.
+Incoming DIRECT messages use explicit target metadata and route to the sender
+conversation; GLOBAL messages use the global channel. Legacy test fixtures
+without target remain in aggregate activity. File controls remain disabled
+because the file service is absent. See the Stage-6 handoff in docs/.
 
 Tests (Node.js required):
 

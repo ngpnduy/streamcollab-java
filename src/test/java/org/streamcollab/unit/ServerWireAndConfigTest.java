@@ -110,6 +110,12 @@ class ServerWireAndConfigTest {
         }
         AppMessage deliver = ((WireMapping.Shared) WireMapping.encode(outbound.get(0), "bob")).message();
         assertEquals(t.toEpochMilli(), ((MessageSchemas.ChatDeliverBody) deliver.body()).serverTime());
+        assertEquals(MessageSchemas.TargetKind.GLOBAL, ((MessageSchemas.ChatDeliverBody) deliver.body()).target().kind());
+        var direct = (WireMapping.Shared) WireMapping.encode(
+                new Messages.ChatDeliver("alice:m2", "alice", Messages.Target.direct("bob"), "hi", t), "bob");
+        var decodedDirect = MessageCodec.decodeMessage(MessageCodec.encodeMessage(direct.message()));
+        assertEquals(new MessageSchemas.Target(MessageSchemas.TargetKind.DIRECT, "bob"),
+                ((MessageSchemas.ChatDeliverBody) decodedDirect.body()).target());
         AppMessage fwd = ((WireMapping.Shared) WireMapping.encode(outbound.get(5), "bob")).message();
         assertEquals("bob", fwd.recipientId());
 

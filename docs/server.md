@@ -106,7 +106,7 @@ client-supplied `sender_id`.
 | S→C | `HEARTBEAT` | `timestamp` (echo) | control |
 | S→C | `PRESENCE_UPDATE` | `revision, users[{user_id, display_name, status}]` | control |
 | C→S | `CHAT_SEND` | `message_id, target{kind, user_id?}, text` | global / dm |
-| S→C | `CHAT_DELIVER` | `message_id` (= delivery ID, see below), `sender_id, text, server_time` (epoch ms) | global / dm |
+| S→C | `CHAT_DELIVER` | `message_id` (= delivery ID, see below), `sender_id, target{kind, user_id?}, text, server_time` (epoch ms) | global / dm |
 | C↔S | `CHAT_RECEIPT` | `message_id, recipient_id?, status` | global / dm |
 | C→S | `FILE_OFFER` | top-level `recipient_id` + `transfer_id, filename, size_bytes, chunk_size, sha256` | file |
 | S→C | `FILE_OFFER` | same; top-level `recipient_id` = the addressed recipient | file |

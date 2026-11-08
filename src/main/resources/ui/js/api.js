@@ -15,6 +15,7 @@ window.api = (() => {
   let generation = 0;
   let controller;
   let cursor;
+  let historyUser;
   const pending = new Map();
   const labels = {PENDING: 'Sending…', ACCEPTED_BY_SERVER: 'Accepted by server',
     DELIVERED_TO_RECIPIENT: 'Delivered', FAILED: 'Failed'};
@@ -39,22 +40,39 @@ window.api = (() => {
     target: message.target.kind === 'DIRECT' ? message.target.user_id : '',
     status: labels[message.status] || message.status, errorCode: message.error_code});
   const incoming = message => ({id: message.message_id, text: message.text,
-    target: null, sender: message.sender_id, status: 'Received · channel unavailable'});
+    target: message.target?.kind === 'DIRECT' ? message.sender_id : message.target?.kind === 'GLOBAL' ? '' : null,
+    sender: message.sender_id, status: message.target ? 'Received' : 'Received · channel unavailable'});
+  const people = (users, currentUser) => (users || []).filter(user => user.user_id !== currentUser)
+    .map(user => ({id: user.user_id, name: user.display_name, status: user.status}));
+  function connectionProblem(state, reason) {
+    if (state === 'FAILED') document.getElementById('error').textContent = `Connection failed: ${reason || 'login failed'}. Check settings and sign in again.`;
+    if (state === 'RECONNECTING') document.getElementById('error').textContent = 'Connection lost. Sign in again to create a new session.';
+  }
   function stop() { generation++; controller?.abort(); }
   async function snapshot(signal) {
     const state = await request('/api/state', undefined, signal);
     if (signal.aborted) return;
     cursor = state.cursor;
+    connectionProblem(state.connection_state, state.connection_reason);
+    if (state.current_user_id && historyUser && state.current_user_id !== historyUser) pending.clear();
+    if (state.current_user_id) historyUser = state.current_user_id;
     const messages = [...state.recent_received.map(incoming), ...state.recent_outbound.map(outbound)];
     // Include commands whose HTTP admission is still being resolved across a resync.
     for (const message of pending.values()) {
       if (!messages.some(item => item.id === message.id)) messages.push(message);
     }
     updateState({connection: state.connection_state, user: state.current_user_id,
-      users: [], messages, transfers: state.transfers});
+      users: people(state.online_users, state.current_user_id), messages, transfers: state.transfers,
+      presenceAvailable: state.presence_available === true, simulated: state.agent_mode === 'mock',
+      sessionProviderReady: state.session_provider_ready !== false});
   }
   function apply(event) {
-    if (event.type === 'CONNECTION_CHANGED') updateState({connection: event.data.connection_state});
+    if (event.type === 'PRESENCE_CHANGED') updateState({users: people(event.data.users, uiState.user),
+      presenceAvailable: event.data.available === true});
+    if (event.type === 'CONNECTION_CHANGED') {
+      connectionProblem(event.data.connection_state, event.data.reason);
+      updateState({connection: event.data.connection_state});
+    }
     if (event.type === 'MESSAGE_RECEIVED') {
       if (!uiState.messages.some(message => message.id === event.data.message_id))
         uiState.messages.push(incoming(event.data));

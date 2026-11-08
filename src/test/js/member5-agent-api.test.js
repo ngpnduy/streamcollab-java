@@ -107,3 +107,66 @@ test('uncertain send retries keep ID, map direct target, and reconcile an early 
     assert.equal(f.state.messages[0].status, 'Delivered');
   } finally { f.close(); }
 });
+
+test('incoming direct routes to sender, global routes globally, legacy remains unknown', async () => {
+  const f = fixture();
+  f.snapshot.recent_received = [
+    {message_id:'direct', sender_id:'peer', text:'direct', target:{kind:'DIRECT', user_id:'demo'}},
+    {message_id:'global', sender_id:'peer', text:'global', target:{kind:'GLOBAL'}},
+    {message_id:'legacy', sender_id:'peer', text:'legacy'}
+  ];
+  f.snapshot.online_users = [{user_id:'demo', display_name:'Me', status:'ONLINE'}, {user_id:'peer', display_name:'Peer', status:'ONLINE'}];
+  f.snapshot.presence_available = true;
+  try {
+    await f.api.start();
+    assert.equal(f.state.messages[0].target, 'peer');
+    assert.equal(f.state.messages[1].target, '');
+    assert.equal(f.state.messages[2].target, null);
+    assert.equal(f.state.messages[0].status, 'Received');
+    assert.equal(f.state.users.length, 1);
+    assert.equal(f.state.users[0].id, 'peer');
+    assert.equal(f.state.presenceAvailable, true);
+  } finally { f.close(); }
+});
+
+test('presence event replaces users and invalidation removes stale people', async () => {
+  let page = 0;
+  const f = fixture({route: (path, options, reply) => {
+    if (!path.startsWith('/api/events') || page++ > 0) return;
+    return reply(200, {data:{events:[{type:'PRESENCE_CHANGED', data:{available:false, revision:0, users:[]}}], next_cursor:'instance:1'}});
+  }});
+  f.snapshot.presence_available = true;
+  f.snapshot.online_users = [{user_id:'peer', display_name:'Peer', status:'ONLINE'}];
+  try {
+    await f.api.start(); await tick();
+    assert.equal(f.state.users.length, 0);
+    assert.equal(f.state.presenceAvailable, false);
+  } finally { f.close(); }
+});
+
+test('direct event metadata and duplicate delivery preserve one conversation message', async () => {
+  let sent = false;
+  const f = fixture({route: (path, options, reply) => {
+    if (!path.startsWith('/api/events') || sent) return;
+    sent = true;
+    const event = {type:'MESSAGE_RECEIVED', data:{message_id:'remote-1', sender_id:'peer', text:'hello', target:{kind:'DIRECT', user_id:'demo'}}};
+    return reply(200, {data:{events:[event,event], next_cursor:'instance:2'}});
+  }});
+  try {
+    await f.api.start(); await tick();
+    assert.equal(f.state.messages.length, 1);
+    assert.equal(f.state.messages[0].target, 'peer');
+  } finally { f.close(); }
+});
+
+test('switching authenticated user discards unresolved commands from previous account', async () => {
+  const f = fixture({route: path => { if (path === '/api/messages') throw new TypeError('network failure'); }});
+  try {
+    await f.api.start();
+    await assert.rejects(f.api.messages({request_id:'old-command', target:'peer', text:'private old draft'}), /network failure/);
+    assert.equal(f.state.messages.length, 1);
+    f.snapshot.current_user_id = 'another-user';
+    await f.api.start();
+    assert.equal(f.state.messages.length, 0);
+  } finally { f.close(); }
+});
