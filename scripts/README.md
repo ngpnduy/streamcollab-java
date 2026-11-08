@@ -5,6 +5,14 @@ Reserved for verified setup/run/test and development-certificate scripts. Owners
 - `bash scripts/run-mock-agent.sh [port]`: JDK 21 development-only local HTTP mock; default port 0 selects a free port. Prints a private launch URL. Includes `src/main/resources` for Member 5's packaged UI. No real TLS/UDP/presence/file transfer. See [API contract](../docs/local-http-api.md).
 - `bash scripts/test-member3-stage5.sh`: loopback bridge and runnable mock socket checks; no real server integration.
 
+## Member 5 system check
+
+- `node scripts/run-member5-system-check.cjs --clients 2 --base-port 8766 --seed 20261108`: prepares a reproducible two-client run bundle under `runtime/member5-system/`.
+- Use `--clients 20 --base-port 8800` for the 20-session plan.
+- The command records only safe metadata and creates a separate runtime directory for each client. It does not claim to launch live clients while the Member 2/3 provider, Member 4 file service and Member 1 impairment hook are unavailable.
+
+See [the Member 5 runbook](../docs/member5-system-runbook.md) for the manual sequence and evidence rules.
+
 ## Server (Member 2)
 
 Run from the repository root after `mvn -q compile`. Each has a `.sh` (Linux/macOS/Git Bash) and `.cmd` (Windows cmd) version.
