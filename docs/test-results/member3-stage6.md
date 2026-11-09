@@ -33,3 +33,8 @@ Not run: Member 2 production server/account/login/binding integration, actual fi
 transfer or checksum E2E, 20 clients, production congestion/fault-injection demo,
 and Windows execution of the new Maven-based launcher. The prior Windows shell
 fix was teammate-tested; that does not certify the new Stage-6 scripts.
+
+Follow-up: Member 5 independently reported Windows launcher + 41 assertions PASS
+on `b4cda86`, but also an uncaught UDP teardown exception. See
+[UDP teardown reproduction and fix](member3-udp-teardown.md). The amended Stage-6
+harness now waits for binding cleanup and checks background errors before PASS.

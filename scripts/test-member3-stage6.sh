@@ -13,4 +13,5 @@ JAVA_TEST_KEYS="$TEST_KEYS"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) JAVA_TEST_KEYS="$(cygpath -m "$TEST_KEYS")" ;;
 esac
+java -ea -cp "$AGENT_CP" org.streamcollab.unit.transport.UdpTeardownCheck
 java -ea -cp "$AGENT_CP" org.streamcollab.integration.ClientAgentIntegrationCheck "$JAVA_TEST_KEYS/test.p12" stage6test

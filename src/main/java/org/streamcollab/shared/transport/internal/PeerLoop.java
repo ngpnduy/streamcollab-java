@@ -238,7 +238,11 @@ public class PeerLoop {
 
                 state.pumpReceived(peerId, events);
                 state.getAckTracker().updateReceiverCredit(state.receiverCredit(events));
-                processSendResult();
+                if (!processSendResult()) {
+                    if (accepting) failure = new ProtocolException(
+                        ErrorCode.IO_ERROR, "UDP endpoint is closed.", false);
+                    break; // expected I/O lifecycle failure, not an uncaught owner exception
+                }
 
                 state.onTimer(
                     System.nanoTime(),
@@ -478,9 +482,9 @@ public class PeerLoop {
         }
     }
 
-    private void processSendResult() {
+    private boolean processSendResult() {
         if (dispatcher == null) {
-            return;
+            return true;
         }
 
         UdpSendWorker.SendResult result = outbound.pollResult();
@@ -494,8 +498,6 @@ public class PeerLoop {
             }
         }
 
-        if (!outbound.isOpen()) {
-            throw new ProtocolException(ErrorCode.IO_ERROR, "UDP endpoint is closed.", false);
-        }
+        return outbound.isOpen();
     }
 }

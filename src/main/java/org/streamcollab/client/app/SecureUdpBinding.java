@@ -10,6 +10,8 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns one already-verified UDP endpoint and one fresh directional key context.
@@ -22,6 +24,7 @@ public final class SecureUdpBinding implements ClientSessionProvider.Binding {
     private final UdpSendWorker sender;
     private final UdpSessionCrypto crypto;
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     private SecureUdpBinding(String peer, DatagramSocket socket, InetSocketAddress endpoint,
             int wireSessionId, UdpSessionCrypto crypto, PeerRole role, TransportFeedback feedback) throws Exception {
@@ -69,8 +72,19 @@ public final class SecureUdpBinding implements ClientSessionProvider.Binding {
 
     @Override public String peerId() { return peer; }
     @Override public ReliableTransport transport() { return transport; }
+    /** Includes peer-owner shutdown, send-worker termination and crypto cleanup. */
+    public CompletionStage<Void> termination() { return stopped.minimalCompletionStage(); }
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        io.close(); sender.close(); transport.close(); crypto.close();
+        // Stop owners before their I/O worker; a dispatch already in flight
+        // may still seal a packet, so retain keys until the owners finish.
+        var owners = transport.shutdown();
+        io.close(); sender.close();
+        CompletableFuture.allOf(owners.toCompletableFuture(), sender.termination().toCompletableFuture())
+            .whenComplete((ok, error) -> {
+                crypto.close();
+                if (error == null) stopped.complete(null);
+                else stopped.completeExceptionally(error);
+            });
     }
 }

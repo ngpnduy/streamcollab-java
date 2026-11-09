@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class UdpTranport implements ReliableTransport, AutoCloseable {
     private final ReceiveEvents events = new ReceiveEvents(64);
     private boolean closed;
+    private final CompletableFuture<Void> stopped = new CompletableFuture<>();
     private static final int PEER_COMMAND_CAPACITY = 1024;
 
     private final ConcurrentHashMap<String, PeerLoop> peerLoops = new ConcurrentHashMap<>();
@@ -92,12 +93,23 @@ public class UdpTranport implements ReliableTransport, AutoCloseable {
         return new UdpReceiveWorker.Route(loop, java.util.Objects.requireNonNull(opener));
     }
 
-    @Override public synchronized void close() {
+    /** Stop admission now; completes after every captured peer owner has cleaned up. */
+    public synchronized CompletionStage<Void> shutdown() {
+        if (closed) return stopped.minimalCompletionStage();
         closed = true;
-        peerLoops.values().forEach(PeerLoop::shutdown);
+        var owners = java.util.List.copyOf(peerLoops.values());
+        var completions = owners.stream().map(loop -> loop.shutdown().toCompletableFuture())
+            .toArray(CompletableFuture<?>[]::new);
         peerLoops.clear();
         events.close();
+        CompletableFuture.allOf(completions).whenComplete((ok, error) -> {
+            if (error == null) stopped.complete(null);
+            else stopped.completeExceptionally(error);
+        });
+        return stopped.minimalCompletionStage();
     }
+
+    @Override public void close() { shutdown(); }
 
     private PeerLoop createNewPeerLoop(String id) {
         PeerLoop loop = new PeerLoop(id, PEER_COMMAND_CAPACITY, events);
