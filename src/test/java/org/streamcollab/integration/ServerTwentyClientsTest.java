@@ -1,6 +1,7 @@
 package org.streamcollab.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -188,6 +189,7 @@ class ServerTwentyClientsTest {
     void twentyClientsLoginChatAndDisconnectWithoutServerRestart() throws Exception {
         // ---- 1. concurrent TLS login + UDP bind
         List<CompletableFuture<Void>> logins = new ArrayList<>();
+        var wireIds = java.util.concurrent.ConcurrentHashMap.<Integer>newKeySet();
         for (int i = 0; i < N; i++) {
             final int idx = i;
             logins.add(CompletableFuture.runAsync(() -> {
@@ -195,6 +197,21 @@ class ServerTwentyClientsTest {
                     Agent a = new Agent(user(idx));
                     Map<String, Object> ok = a.login("pw-" + user(idx));
                     assertEquals("LOGIN_OK", ok.get("type"), String.valueOf(ok));
+
+                    var body = (Map<?, ?>) ok.get("body");
+                    Object rawWireId = body.get("wire_session_id");
+
+                    assertInstanceOf(Number.class, rawWireId);
+                    long wireId = ((Number) rawWireId).longValue();
+                    assertTrue(wireId > 0 && wireId <= Integer.MAX_VALUE,
+                            "Wire session ID must fit the UDP header");
+
+                    // Concurrent logins must receive distinct wire IDs.
+                    assertTrue(wireIds.add((int) wireId), "Duplicate wire session ID");
+
+                    // TLS and the server-side session must identify the same UDP context.
+                    var session = server.sessions().get(a.sessionId).orElseThrow();
+                    assertEquals(session.wireSessionId(), (int) wireId);
                     assertTrue(transport.keysInstalled.containsKey(a.sessionId), "keys before LOGIN_OK");
                     agents.put(a.user, a);
                     a.bind(ok, 20_000 + idx);
@@ -204,6 +221,7 @@ class ServerTwentyClientsTest {
             }, pool));
         }
         CompletableFuture.allOf(logins.toArray(CompletableFuture[]::new)).get(30, TimeUnit.SECONDS);
+        assertEquals(N, wireIds.size());
         assertEquals(N, server.sessions().activeSessions().size());
 
         // ---- 2. every client converges on a presence snapshot listing all 20 users
@@ -330,7 +348,7 @@ class ServerTwentyClientsTest {
         }
     }
 
-    private static SSLContext clientContext(Path truststore) throws Exception {
+    static SSLContext clientContext(Path truststore) throws Exception {
         KeyStore ts = KeyStore.getInstance("PKCS12");
         try (InputStream in = Files.newInputStream(truststore)) {
             ts.load(in, ServerTestPki.TRUSTSTORE_PASSWORD.toCharArray());

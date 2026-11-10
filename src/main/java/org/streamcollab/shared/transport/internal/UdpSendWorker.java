@@ -25,7 +25,7 @@ public final class UdpSendWorker implements AutoCloseable {
     ) {}
 
     public final class Port implements  PeerDispatcher.OutboundPort {
-        private final SocketAddress destination;
+        private volatile SocketAddress destination;
 
         private final ArrayBlockingQueue<SendResult> results = new ArrayBlockingQueue<>(1);
 
@@ -65,6 +65,9 @@ public final class UdpSendWorker implements AutoCloseable {
                 return true;
             }
         }
+
+        /** Move an existing session only after the new endpoint has been verified. */
+        public void rebind(SocketAddress endpoint) { destination = Objects.requireNonNull(endpoint); }
 
         public SendResult pollResult() {
             synchronized (lifecycleLock) {

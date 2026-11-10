@@ -94,7 +94,8 @@ public final class ClientAgent implements AutoCloseable {
                     api.sessionUpdate(() -> current == context, () -> {
                         context.dispatcher = new AgentDispatcher(binding, context.identity.userId(), api,
                             () -> current == context && context.active,
-                            () -> lose(context), interval, timeout);
+                            () -> lose(context), context.identity.heartbeatInterval(interval),
+                            context.identity.sessionTimeout(timeout));
                         registered.set(true);
                     });
                 } catch (RuntimeException failure) { binding.close(); throw failure; }

@@ -19,6 +19,7 @@ public final class Session {
     static final int MAX_BIND_NONCES = 64;
 
     private final String sessionId;
+    private final int wireSessionId;
     private final String userId;
     private final String displayName;
     private final InetSocketAddress controlAddress;
@@ -31,9 +32,13 @@ public final class Session {
     private volatile long lastSeenNanos;
     private final Set<String> usedNonces = new LinkedHashSet<>();
 
-    Session(String sessionId, String userId, String displayName, InetSocketAddress controlAddress,
+    Session(String sessionId, int wireSessionId, String userId, String displayName, InetSocketAddress controlAddress,
             byte[] bindKey, Instant createdAt, long createdNanos) {
         this.sessionId = Objects.requireNonNull(sessionId);
+        if (wireSessionId <= 0) {
+            throw new IllegalArgumentException("wireSessionId must be positive");
+        }
+        this.wireSessionId = wireSessionId;
         this.userId = Objects.requireNonNull(userId);
         this.displayName = Objects.requireNonNull(displayName);
         this.controlAddress = controlAddress;
@@ -45,6 +50,10 @@ public final class Session {
 
     public String sessionId() {
         return sessionId;
+    }
+
+    public int wireSessionId() {
+        return wireSessionId;
     }
 
     public String userId() {

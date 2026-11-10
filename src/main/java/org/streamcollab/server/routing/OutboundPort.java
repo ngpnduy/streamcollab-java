@@ -17,5 +17,8 @@ import org.streamcollab.server.sessions.Session;
  * </ul>
  */
 public interface OutboundPort {
+    /** Release a locally opened stream after its pending sends finish. */
+    default void finishStream(Session target, StreamKey stream) {}
+
     CompletionStage<Void> send(Session target, StreamKey stream, Messages.Outbound message);
 }

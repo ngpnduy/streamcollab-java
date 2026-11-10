@@ -293,7 +293,7 @@ public class PeerLoop {
         }
     }
 
-    CompletionStage<Void> termination() { return terminated.minimalCompletionStage(); }
+    public CompletionStage<Void> termination() { return terminated.minimalCompletionStage(); }
 
     public CompletionStage<Void> shutdown() {
         synchronized (lifecycleLock) {
@@ -448,6 +448,7 @@ public class PeerLoop {
             var stream = state.getStream(id);
             if (stream != null) {
                 while (events.transfer(peerId, stream)) { /* Drain ready messages before closure. */ }
+                if (stream.getReassembler().hasCompletedInOrder()) return false;
                 String reason = operation == RESET ? "Remote stream reset" : "Remote stream closed";
                 if (!events.offer(new TransportEvent.StreamClosed(peerId, id, reason)))
                     return false;

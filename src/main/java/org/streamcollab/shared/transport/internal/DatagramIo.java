@@ -9,7 +9,13 @@ import java.util.Objects;
 
 import org.streamcollab.shared.protocol.ProtocolLimits;
 
-public final class DatagramIo implements AutoCloseable {
+public class DatagramIo implements AutoCloseable {
+    /** Test tools may decorate raw send/receive here. Authentication stays above this boundary. */
+    @FunctionalInterface
+    public interface Factory {
+        DatagramIo create(DatagramSocket socket, int maxPayloadSize);
+    }
+
     public record ReceivedDatagram(
         SocketAddress source,
         byte[] data

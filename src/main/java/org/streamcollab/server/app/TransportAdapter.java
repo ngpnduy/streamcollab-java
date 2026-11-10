@@ -46,6 +46,9 @@ public interface TransportAdapter extends OutboundPort, AutoCloseable {
     /** Releases transport and key state of an ended session ({@code close_peer} + {@code remove_session_keys}). */
     void closeSession(Session session, EndReason reason);
 
+    /** The OS-assigned port when a real adapter is configured with port zero. */
+    default int localPort(int configuredPort) { return configuredPort; }
+
     /** True if this adapter actually carries UDP traffic. */
     default boolean operational() {
         return true;

@@ -7,6 +7,16 @@ import java.util.List;
 
 public class MessageSchemas {
 
+    public record BindBody(@JsonProperty("session_id") String sessionId, String nonce, String proof)
+            implements AppMessage.MessageBody {}
+    public record BindOkBody(@JsonProperty("session_id") String sessionId, @JsonProperty("user_id") String userId)
+            implements AppMessage.MessageBody {}
+    public record LogoutBody() implements AppMessage.MessageBody {}
+    public record SessionEndedBody(String reason) implements AppMessage.MessageBody {}
+    public record ErrorBody(String code, String message, @JsonProperty(value="retryable", required=true) boolean retryable,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("ref_id") String refId)
+            implements AppMessage.MessageBody {}
+
     // --- 1. SUPPLEMENT ENUMS ---
 
     public enum TargetKind { GLOBAL, DIRECT }
@@ -46,12 +56,19 @@ public class MessageSchemas {
         }
     }
 
+    public record ReceiptError(String code) {}
+
     public record ChatReceiptBody(
         @JsonProperty("message_id") String messageId,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonProperty("recipient_id") String recipientId,
-        @JsonProperty("status") ReceiptStatus status
-    ) implements AppMessage.MessageBody {}
+        @JsonProperty("status") ReceiptStatus status,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("error") ReceiptError error
+    ) implements AppMessage.MessageBody {
+        public ChatReceiptBody(String messageId, String recipientId, ReceiptStatus status) {
+            this(messageId, recipientId, status, null);
+        }
+    }
 
     public record PresenceUpdateBody(
         @JsonProperty(value = "revision", required = true) long revision,
@@ -69,9 +86,13 @@ public class MessageSchemas {
         @JsonProperty("filename") String filename,
         @JsonProperty(value = "size_bytes", required = true) long sizeBytes,
         @JsonProperty(value = "chunk_size", required = true) int chunkSize,
-        @JsonProperty("sha256") String sha256
-
-    ) implements AppMessage.MessageBody {}
+        @JsonProperty("sha256") String sha256,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty("sender_id") String senderId
+    ) implements AppMessage.MessageBody {
+        public FileOfferBody(String transferId, String filename, long sizeBytes, int chunkSize, String sha256) {
+            this(transferId, filename, sizeBytes, chunkSize, sha256, null);
+        }
+    }
 
     public record FileAcceptBody(
         @JsonProperty("transfer_id") String transferId

@@ -105,7 +105,7 @@ public final class AgentDispatcher implements AutoCloseable {
                 }
                 case CHAT_RECEIPT -> {
                     var body = (ChatReceiptBody) message.body();
-                    api.onChatReceipt(body.messageId(), ChatMessageStatus.valueOf(body.status().name()), body.recipientId(), null);
+                    api.onChatReceipt(body.messageId(), ChatMessageStatus.valueOf(body.status().name()), body.recipientId(), body.error() == null ? null : body.error().code());
                 }
                 case PRESENCE_UPDATE -> {
                     if (!control) throw new IllegalArgumentException("Presence requires control stream");
@@ -113,6 +113,15 @@ public final class AgentDispatcher implements AutoCloseable {
                     List<Map<String,Object>> users = new ArrayList<>();
                     for (var item : body.users()) users.add(Map.of("user_id", item.userId(), "display_name", item.displayName(), "status", item.status()));
                     api.onPresenceUpdate(body.revision(), users);
+                }
+                case UDP_BIND_OK -> {
+                    if (!control) throw new IllegalArgumentException("Bind confirmation requires control stream");
+                }
+                case SESSION_ENDED -> { fail(); return; }
+                case ERROR -> {
+                    var error = (ErrorBody) message.body();
+                    if (error.refId() != null)
+                        api.onChatReceipt(error.refId(), ChatMessageStatus.FAILED, null, error.code());
                 }
                 case HEARTBEAT -> { if (!control) throw new IllegalArgumentException("Heartbeat requires control stream"); }
                 default -> throw new IllegalArgumentException("Unsupported session message");

@@ -36,7 +36,7 @@ ACK processing tracks transport receipt, not application delivery. Receiver admi
 ```text
 CHAT_SEND       {message_id, target, text}
 CHAT_DELIVER    {message_id, sender_id, target, text, server_time}
-CHAT_RECEIPT    {message_id, recipient_id?, status}
+CHAT_RECEIPT    {message_id, recipient_id?, status, error?}
 PRESENCE_UPDATE {revision, users}
 HEARTBEAT      {timestamp}
 
@@ -54,7 +54,7 @@ async reject_file(transfer_id, reason)
 async cancel_transfer(transfer_id)
 get_transfer(transfer_id) -> TransferSnapshot
 
-FILE_OFFER    {transfer_id, filename, size_bytes, chunk_size, sha256}
+FILE_OFFER    {transfer_id, filename, size_bytes, chunk_size, sha256, sender_id?}
 FILE_ACCEPT   {transfer_id}
 FILE_REJECT   {transfer_id, reason}
 FILE_CHUNK    {transfer_id, chunk_index, offset, data}
@@ -93,7 +93,7 @@ The ACK credit field is an absolute session-wide window measured in logical DATA
 
 A newly bound sender may dispatch one bootstrap fragment. After each authenticated ACK, only a newer ACK packet number can replace the window, while ranges from an older ACK can still confirm DATA. New DATA requires fewer outstanding distinct fragments than the advertised window. Successful admission to the outbound queue reserves a slot until the logical fragment is acknowledged or its operation is discarded. A retry uses its existing reservation and still obeys the congestion/pacing budget. ACK-only traffic can advertise credit even when the DATA window is zero.
 
-The peer loop recomputes credit after transferring completed messages to the bounded event queue. A change requests an ACK. Positive windows are also refreshed at one-second intervals to recover from a lost reopening advertisement, subject to the ACK dispatch rate limit. These thresholds are implementation defaults. Test server-to-client relay backpressure separately during integration.
+The peer loop recomputes credit after transferring completed messages to the bounded event queue. A change requests an ACK. Positive windows are also refreshed at one-second intervals to recover from a lost reopening advertisement, subject to the ACK dispatch rate limit. These thresholds are implementation defaults. On the server, `consumeStreams` holds one event slot until its handler finishes. Other streams can consume their own events while a file handler waits for relay capacity.
 
 ## Version 1 wire layout
 
@@ -102,7 +102,7 @@ All binary fields use big-endian order. The 29-byte UDP header contains the foll
 | Offset | Bytes | Field |
 |---|---:|---|
 | 0 | 1 | Version = 1 |
-| 1 | 1 | DATA = 1, ACK = 2. Values 3 and 4 are reserved on this path. |
+| 1 | 1 | DATA = 1, ACK = 2. Type 4 is authenticated session bootstrap. Type 3 is reserved. |
 | 2 | 1 | Flags = 0 |
 | 3 | 4 | Opaque session identifier |
 | 7 | 4 | Positive DATA stream ID, zero for ACK |
@@ -144,11 +144,11 @@ The binary FILE_CHUNK envelope contains version 1 (one byte), UTF-8 transfer ID 
 
 For socket-free client/server service tests, construct the test fixture `new MockTransportPair("alice", "server")` and inject `client()` or `server()` as a `ReliableTransport`. Each endpoint has a bounded receive queue. Use the UDP checks for retransmission and wire behavior.
 
-Production TLS, UDP key installation, nonce/replay policy and verified binding require the security/session implementations. Congestion policy requires the controller implementation. Relay backpressure and recipient delivery receipts require the server and destination agent. The plaintext framing fixture lives only in the tests.
+`ServerEncryptedChatTest` runs the team server, TLS login, authenticated UDP bind, direct and global chat, and recipient receipts. The file relay test holds one encrypted fragment while a chat arrives, then allows retry and verifies the recovered bytes. FILE streams carry JSON controls or a binary chunk beginning with version byte 1. Both endpoints accept a per-peer `TransportFeedback` factory for the congestion controller and a `DatagramIo.Factory` for testing loss on the wire.
 
 ## Server control channel and UDP binding (Member 2)
 
-The TLS control channel uses the same framing as `TcpFrames` (unsigned 32-bit big-endian length, 1–65536 bytes, UTF-8 JSON). Its HELLO/LOGIN/PING/LOGOUT exchange, the `bind_key`/`key_material` issued in `LOGIN_OK`, and the proposed HMAC endpoint-binding proof are specified in [server.md](server.md) sections 2–3. The server-side mapping between `MessageCodec`/`FileChunkCodec` and the server's message records is `org.streamcollab.server.app.WireMapping` ([server.md](server.md) section 5).
+The TLS control channel uses the same framing as `TcpFrames` (unsigned 32-bit big-endian length, 1–65536 bytes, UTF-8 JSON). Its HELLO/LOGIN/PING/LOGOUT exchange, the `bind_key`/`key_material` issued in `LOGIN_OK`, and the HMAC endpoint-binding proof are specified in [server.md](server.md) sections 2–3. The server-side mapping between `MessageCodec`/`FileChunkCodec` and the server's message records is `org.streamcollab.server.app.WireMapping` ([server.md](server.md) section 5).
 
 ## Member 3 delivery metadata integration (2026-11-07)
 

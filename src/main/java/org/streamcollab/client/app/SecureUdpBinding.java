@@ -5,9 +5,7 @@ import org.streamcollab.shared.security.*;
 import org.streamcollab.shared.transport.*;
 import org.streamcollab.shared.transport.internal.*;
 import java.net.*;
-import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CompletableFuture;
@@ -27,27 +25,21 @@ public final class SecureUdpBinding implements ClientSessionProvider.Binding {
     private final CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     private SecureUdpBinding(String peer, DatagramSocket socket, InetSocketAddress endpoint,
-            int wireSessionId, UdpSessionCrypto crypto, PeerRole role, TransportFeedback feedback) throws Exception {
+            int wireSessionId, UdpSessionCrypto crypto, PeerRole role, TransportFeedback feedback, DatagramIo.Factory sockets) throws Exception {
         this.peer = Objects.requireNonNull(peer);
         this.crypto = crypto;
-        io = new DatagramIo(socket, ProtocolLimits.MAX_UDP_PAYLOAD_BYTES);
-        sender = new UdpSendWorker(io, 64);
         try {
+            io = sockets.create(socket, ProtocolLimits.MAX_UDP_PAYLOAD_BYTES);
+            sender = new UdpSendWorker(io, 64);
+        } catch (RuntimeException failure) {
+            socket.close();
+            crypto.close();
+            throw failure;
+        }
+        try {
+            var packets = new AuthenticatedDatagrams(wireSessionId, crypto);
             var route = transport.bindPeer(peer, wireSessionId, role == PeerRole.CLIENT,
-                (header, plaintext) -> {
-                    if (header.sessionId() != wireSessionId || Short.toUnsignedInt(header.payLoadLength()) != plaintext.length)
-                        throw new IllegalArgumentException("Invalid authenticated header");
-                    try {
-                        byte[] aad = header.toBytes();
-                        return ByteBuffer.allocate(aad.length + plaintext.length + UdpSessionCrypto.GCM_TAG_BYTES)
-                            .put(aad).put(crypto.seal(header.packetNumber(), aad, plaintext)).array();
-                    } catch (GeneralSecurityException failure) { throw new IllegalStateException("UDP_SEAL_FAILED"); }
-                }, wire -> {
-                    var header = PacketHeader.fromBytes(wire);
-                    if (header.sessionId() != wireSessionId) throw new GeneralSecurityException("Wrong session");
-                    return crypto.open(header.packetNumber(), Arrays.copyOf(wire, PacketHeader.HEADER_SIZE),
-                        Arrays.copyOfRange(wire, PacketHeader.HEADER_SIZE, wire.length));
-                }, sender.createPort(endpoint), Objects.requireNonNull(feedback))
+                packets::seal, packets::open, sender.createPort(endpoint), Objects.requireNonNull(feedback))
                 .toCompletableFuture().get(10, TimeUnit.SECONDS);
             var reader = new UdpReceiveWorker(io,
                 (source, session) -> endpoint.equals(source) && session == wireSessionId ? route : null);
@@ -62,12 +54,19 @@ public final class SecureUdpBinding implements ClientSessionProvider.Binding {
     public static SecureUdpBinding fromVerifiedEndpoint(String peer, DatagramSocket socket,
             InetSocketAddress endpoint, int wireSessionId, String keyContextId, byte[] sharedSecret,
             PeerRole role, TransportFeedback feedback) throws Exception {
+        return fromVerifiedEndpoint(peer, socket, endpoint, wireSessionId, keyContextId, sharedSecret,
+                role, feedback, DatagramIo::new);
+    }
+
+    public static SecureUdpBinding fromVerifiedEndpoint(String peer, DatagramSocket socket,
+            InetSocketAddress endpoint, int wireSessionId, String keyContextId, byte[] sharedSecret,
+            PeerRole role, TransportFeedback feedback, DatagramIo.Factory sockets) throws Exception {
         Objects.requireNonNull(socket); Objects.requireNonNull(endpoint);
         if (peer == null || peer.isBlank() || endpoint.isUnresolved()) throw new IllegalArgumentException("Invalid peer");
         UdpSessionCrypto crypto;
         try { crypto = UdpSessionCrypto.install(sharedSecret, keyContextId, role); }
         catch (Exception failure) { socket.close(); throw failure; }
-        return new SecureUdpBinding(peer, socket, endpoint, wireSessionId, crypto, role, feedback);
+        return new SecureUdpBinding(peer, socket, endpoint, wireSessionId, crypto, role, feedback, sockets);
     }
 
     @Override public String peerId() { return peer; }

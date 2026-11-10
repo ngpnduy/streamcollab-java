@@ -62,6 +62,10 @@ public final class OutboundSender implements SessionListener {
     private final AtomicLong overloads = new AtomicLong();
     private volatile Consumer<Session> overloadHandler = s -> { };
 
+    void finishStream(Session target, StreamKey stream) {
+        port.finishStream(target, stream);
+    }
+
     public OutboundSender(OutboundPort port, int windowPerSession, int queuePerSession) {
         if (windowPerSession < 1 || queuePerSession < 0) {
             throw new IllegalArgumentException("invalid outbound bounds");

@@ -7,6 +7,8 @@ import org.streamcollab.shared.transport.ReliableTransport;
 public interface ClientSessionProvider {
     interface Identity extends AuthenticatedSession {
         String userId();
+        default java.time.Duration heartbeatInterval(java.time.Duration fallback) { return fallback; }
+        default java.time.Duration sessionTimeout(java.time.Duration fallback) { return fallback; }
     }
     interface Binding extends BoundUdpSession {
         String peerId();

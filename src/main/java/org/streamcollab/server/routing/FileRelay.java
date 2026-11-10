@@ -210,6 +210,7 @@ public final class FileRelay implements SessionListener {
         if (!t.transition(State.REJECTED, clock.nanoTime(), State.OFFERED)) {
             return RouteResult.ignored("reject in state " + t.state());
         }
+        out.finishStream(from, StreamKey.file(t.transferId));
         toSender(t, new FileReject(t.transferId, sanitizeReason(msg.reason(), ErrorCode.FILE_REJECTED.name())));
         return RouteResult.ok();
     }
@@ -313,6 +314,7 @@ public final class FileRelay implements SessionListener {
         if (!t.transition(State.COMPLETED, clock.nanoTime(), State.FINISHED)) {
             return RouteResult.ignored("complete race");
         }
+        out.finishStream(from, StreamKey.file(t.transferId));
         toSender(t, new FileComplete(t.transferId, t.sha256));
         LOG.log(System.Logger.Level.INFO, "transfer {0} completed ({1} bytes relayed)", t.transferId,
                 t.relayedBytes());
@@ -327,6 +329,7 @@ public final class FileRelay implements SessionListener {
         if (!t.terminate(State.CANCELLED, clock.nanoTime())) {
             return RouteResult.ignored("cancel in state " + t.state());
         }
+        out.finishStream(from, StreamKey.file(t.transferId));
         FileCancel forward = new FileCancel(t.transferId, sanitizeReason(msg.reason(), ErrorCode.CANCELLED.name()));
         if (t.senderSessionId.equals(from.sessionId())) {
             toRecipient(t, forward);
