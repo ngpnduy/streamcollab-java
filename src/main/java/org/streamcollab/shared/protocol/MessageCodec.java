@@ -32,6 +32,11 @@ public final class MessageCodec {
 
     private static Class<? extends MessageBody> schema(MessageType type) {
         return switch (type) {
+            case UDP_BIND -> BindBody.class;
+            case UDP_BIND_OK -> BindOkBody.class;
+            case LOGOUT -> LogoutBody.class;
+            case SESSION_ENDED -> SessionEndedBody.class;
+            case ERROR -> ErrorBody.class;
             case CHAT_SEND -> ChatSendBody.class;
             case CHAT_DELIVER -> ChatDeliverBody.class;
             case CHAT_RECEIPT -> ChatReceiptBody.class;
@@ -89,6 +94,11 @@ public final class MessageCodec {
 
     private static void validate(MessageBody body) {
         switch (body) {
+            case BindBody b -> { id(b.sessionId()); id(b.nonce()); id(b.proof()); }
+            case BindOkBody b -> { id(b.sessionId()); id(b.userId()); }
+            case LogoutBody ignored -> {}
+            case SessionEndedBody b -> text(b.reason());
+            case ErrorBody b -> { id(b.code()); text(b.message()); if (b.refId() != null) id(b.refId()); }
             case ChatSendBody b -> {
                 id(b.messageId()); text(b.text()); require(b.target() != null && b.target().kind() != null);
                 if (b.target().kind() == TargetKind.DIRECT) id(b.target().userId());
@@ -103,6 +113,7 @@ public final class MessageCodec {
             }
             case ChatReceiptBody b -> {
                 id(b.messageId()); require(b.status() != null);
+                if (b.error() != null) { require(b.status() == ReceiptStatus.FAILED); id(b.error().code()); }
                 if (b.recipientId() != null || b.status() == ReceiptStatus.DELIVERED_TO_RECIPIENT) id(b.recipientId());
             }
             case HeartbeatBody b -> require(b.timestamp() >= 0);
@@ -116,6 +127,7 @@ public final class MessageCodec {
             }
             case FileOfferBody b -> {
                 id(b.transferId()); text(b.filename());
+                if (b.senderId() != null) id(b.senderId());
                 require(b.filename().length() <= ProtocolLimits.MAX_FILENAME_LENGTH && b.sizeBytes() >= 0
                     && b.sizeBytes() <= ProtocolLimits.MAX_FILE_SIZE_BYTES && b.chunkSize() > 0
                     && b.chunkSize() <= ProtocolLimits.MAX_FILE_CHUNK_SIZE); hash(b.sha256());

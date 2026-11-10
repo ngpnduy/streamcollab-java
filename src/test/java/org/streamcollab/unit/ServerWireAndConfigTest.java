@@ -127,7 +127,7 @@ class ServerWireAndConfigTest {
 
         WireMapping.Encoded ended = WireMapping.encode(new Messages.SessionEnded("SLOW_CONSUMER"), "bob");
         assertEquals("{\"type\":\"SESSION_ENDED\",\"body\":{\"reason\":\"SLOW_CONSUMER\"}}",
-                ((WireMapping.Extension) ended).toJson());
+                new String(MessageCodec.encodeMessage(((WireMapping.Shared) ended).message()), StandardCharsets.UTF_8));
         WireMapping.BindFields bind = WireMapping.decodeBind(Map.of("session_id", "s", "nonce", "n", "proof", "p"));
         assertEquals("s", bind.sessionId());
         assertTrue(WireMapping.fromExtension("LOGOUT", Map.of()) instanceof Messages.Logout);

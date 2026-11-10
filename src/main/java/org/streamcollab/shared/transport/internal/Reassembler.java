@@ -69,6 +69,11 @@ public final class Reassembler {
         return result;
     }
 
+    boolean hasCompletedInOrder() {
+        var head = messages.get(nextExpectedSequence);
+        return head != null && head.isComplete();
+    }
+
     public Optional<CompletedMessage> pollCompletedInOrder() {
         Assembly head = messages.get(nextExpectedSequence);
 

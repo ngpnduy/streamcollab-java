@@ -7,12 +7,12 @@ A five-person Computer Networks assignment: a Java client-server collaboration a
 | Part | Owner | State |
 |---|---|---|
 | Server: TLS handshake, login, sessions, presence, chat routing, file relay | Member 2 | Implemented, JUnit unit + 20-client integration tests ([docs/server.md](docs/server.md)) |
-| Reliable UDP transport, protocol codec | Member 1 | Implemented (`shared.transport`, `shared.protocol`); server adapter (`TransportAdapter`) still to be written |
-| TLS connection supervisor, UDP security, chat service, local HTTP bridge | Member 3 | Implemented; client login/bind exchange against the server still to be wired |
+| Reliable UDP transport, protocol codec | Member 1 | Implemented, including the encrypted server UDP adapter and transport checks |
+| TLS connection supervisor, UDP security, chat service, local HTTP bridge | Member 3 | Integrated with team-server TLS login and authenticated UDP binding |
 | File transfer service, congestion control | Member 4 | Pending |
 | Browser UI, mock agent, validation contract | Member 5 | Implemented against the mock agent |
 
-The server currently runs in *control-only* mode: the TLS handshake and login work (assignment steps 2-3) and can be checked with the included probe. UDP sessions bind once a `TransportAdapter` wrapping `UdpTranport` + `UdpSessionCrypto` is configured ([server.md](docs/server.md) section 9).
+The example server configuration enables encrypted UDP. The TLS control channel issues credentials for the agent to bind its UDP socket. See [the binding protocol](docs/server.md).
 
 ## Run and verify
 
@@ -21,15 +21,13 @@ bash scripts/run-mock-agent.sh      # JDK 21; simulated login/chat receipts
 bash scripts/run-agent.sh           # JDK 21 + Maven; real orchestration, no fake login
 bash scripts/test-member3-stage6.sh # TLS/encrypted UDP integration with TEST-only server
 bash scripts/check-member1.sh       # protocol and transport checks
+mvn -Dtest=ServerEncryptedChatTest test  # two clients and the team server on loopback
 bash scripts/test-member3-stage5.sh # HTTP bridge/mock checks
 node --test src/test/js/*.test.js
 ```
 
 Open the private URL from the chosen launcher; do not share its token. The
-agent discovers a `ClientSessionProvider` using Java ServiceLoader. The team-server provider
-is still pending; the control-channel contract is documented in docs/server.md. See
-[Member 3 integration/handoff](docs/member3-stage6-client-agent.md) for the
-provider interface, launch setup, exact event examples and remaining gates.
+agent discovers a `ClientSessionProvider` using Java ServiceLoader. The bundled implementation is `ServerSessionProvider`.
 
 ## Agreed stack
 
@@ -133,7 +131,11 @@ Expected: `TLS OK: TLSv1.3 ...`, then `HELLO_ACK` and `LOGIN_OK` (keys redacted)
 
 ## Connecting clients
 
-Client Agent launch commands (`org.streamcollab.client.app.ClientMain`) will be added by Member 3. Each local agent needs its own HTTP port and runtime directory. Clients connect to the server's host name or IP, which must appear in the server certificate (step 2), and must trust `config/certs/client-truststore.p12`.
+Start the server using the preceding setup, then run the following command in a separate terminal for each client. Each launcher picks its own HTTP port. Use the server hostname listed on the certificate and log in with separate accounts. This example uses the development truststore created in step 2.
+
+```sh
+JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=config/certs/client-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit" bash scripts/run-agent.sh
+```
 
 ## Repository hygiene
 

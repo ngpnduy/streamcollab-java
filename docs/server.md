@@ -5,9 +5,8 @@ Owner: Member 2. Reviewers: Member 3 (TLS/binding/security), Member 1 (transport
 **Status:** implemented in `src/main/java/org/streamcollab/server/` with unit and integration tests, merged with
 Members 1/3/5 on main and updated for the 2026-11-08 review (items 01–06, see
 [test-results/2026-11-08-member2-review-fixes.md](test-results/2026-11-08-member2-review-fixes.md)). UDP traffic runs
-through the `TransportAdapter` seam, which is to wrap Member 1's `UdpTranport` and Member 3's `UdpSessionCrypto`.
-Until that adapter exists the server runs in *control-only* mode: TLS handshake and login work, UDP sessions
-cannot bind. Items marked **Proposed** need the listed reviewer's agreement.
+through `ReliableUdpAdapter`, which multiplexes authenticated sessions on one server socket.
+The example configuration enables this adapter. An empty adapter setting selects control-only operation.
 
 ## 1. Package layout
 
@@ -32,7 +31,7 @@ snake_case fields, unknown fields rejected. Errors: `{"type":"ERROR","request_id
 | Client → Server | Server → Client | Notes |
 |---|---|---|
 | `HELLO {protocol_version: 1, client_name?}` | `HELLO_ACK {protocol_version, server_name, server_instance_id, server_time, udp_port, udp_available, max_udp_payload_bytes, heartbeat_interval_ms, session_timeout_ms}` | Required first message (handshake acknowledgment). Wrong version → `PROTOCOL_ERROR`, close. |
-| `LOGIN {username, password}` | `LOGIN_OK {user_id, display_name, session_id, server_instance_id, udp_port, bind_key, key_material, heartbeat_interval_ms, session_timeout_ms, udp_bind_timeout_ms}` | `bind_key`, `key_material`: 32 random bytes each, base64url. Failure: `AUTH_FAILED` (same message for unknown user / wrong password / disabled), `BACKPRESSURE` (server full or PBKDF2 busy). |
+| `LOGIN {username, password}` | `LOGIN_OK {user_id, display_name, session_id, wire_session_id, server_instance_id, udp_port, bind_key, key_material, heartbeat_interval_ms, session_timeout_ms, udp_bind_timeout_ms}` | `bind_key`, `key_material`: 32 random bytes each, base64url. Failure: `AUTH_FAILED` (same message for unknown user / wrong password / disabled), `BACKPRESSURE` (server full or PBKDF2 busy). |
 | `PING {}` | `PONG {server_time}` | Keep-alive / diagnostics. |
 | `LOGOUT {session_id}` | `LOGOUT_OK {}` | Only for the session created on this connection. |
 
@@ -40,7 +39,7 @@ snake_case fields, unknown fields rejected. Errors: `{"type":"ERROR","request_id
   does **not** end the session — UDP heartbeat expiry does.
 - Bounds: `max_control_connections` concurrent connections (excess closed at accept), TLS handshake timeout,
   idle timeout, frame size checked before allocation, invalid UTF-8/JSON closes the connection.
-- **Proposed (Member 3):** `key_material` is the input to the security module's directional key derivation
+-  `key_material` is the input to the security module's directional key derivation
   (e.g. HKDF). The server installs it with `TransportAdapter.installSessionKeys` *before* sending `LOGIN_OK`,
   then wipes its copy. Keys never appear in logs or UI events.
 
@@ -48,13 +47,15 @@ Example (`scripts/probe-login.sh alice`; secrets redacted):
 
 ```json
 {"type":"LOGIN","request_id":"r2","body":{"username":"alice","password":"..."}}
-{"type":"LOGIN_OK","request_id":"r2","body":{"user_id":"alice","display_name":"Alice","session_id":"s_5A1oj5izNvzVtaySOkVXgmJ2","server_instance_id":"srv_fb9BKX8GOZoW","udp_port":9001,"bind_key":"<redacted>","key_material":"<redacted>","heartbeat_interval_ms":2000,"session_timeout_ms":10000,"udp_bind_timeout_ms":10000}}
+{"type":"LOGIN_OK","request_id":"r2","body":{"user_id":"alice","display_name":"Alice","session_id":"s_5A1oj5izNvzVtaySOkVXgmJ2","wire_session_id":1,"server_instance_id":"srv_fb9BKX8GOZoW","udp_port":9001,"bind_key":"<redacted>","key_material":"<redacted>","heartbeat_interval_ms":2000,"session_timeout_ms":10000,"udp_bind_timeout_ms":10000}}
 ```
 
-## 3. UDP endpoint binding (Proposed — Members 2/3)
+## 3. UDP endpoint binding
 
-A source address or a claimed session ID is never sufficient. After `LOGIN_OK` the agent sends, on its control
-stream, an AEAD-authenticated packet carrying:
+A source address or a claimed session ID is never sufficient. The TLS response supplies a positive 32-bit `wire_session_id` for UDP header lookup. After
+`LOGIN_OK` the agent sends a CONTROL datagram (type 4, stream ID and stream sequence zero).
+Both endpoints derive directional bootstrap keys using `key_material` and context
+`"bind:" + session_id`. DATA/ACK use the separate context `session_id`. The encrypted bind body carries
 
 ```text
 UDP_BIND {session_id, nonce, proof}
@@ -64,7 +65,7 @@ proof = base64url(HMAC-SHA256(bind_key, "streamcollab-bind-v1\n" + session_id + 
 
 The server verifies the proof in constant time, rejects reused nonces (≤ 64 per session), records the datagram
 source as the session's endpoint, marks the session `ACTIVE`, and answers `UDP_BIND_OK {session_id, user_id}`.
-A later bind with a fresh nonce and valid proof moves the endpoint (NAT rebinding / agent restart of the socket).
+The client repeats the identical sealed request if the reply is lost. Only the current bound endpoint can retrieve the cached sealed reply this way. A later bind with a fresh packet number, nonce and valid proof moves the endpoint while preserving packet counters. An agent restart performs a fresh login.
 Every other message must arrive from the bound endpoint; otherwise it is rejected with `PROTOCOL_ERROR`
 ("re-bind required"). The bind must happen within `udp_bind_timeout_ms`, otherwise the session ends with
 `BIND_TIMEOUT`.
@@ -113,7 +114,7 @@ client-supplied `sender_id`.
 | C↔S | `FILE_ACCEPT` / `FILE_REJECT` / `FILE_FINISH` / `FILE_COMPLETE` / `FILE_CANCEL` | as in task_assignment.md 5.6 | file |
 | C↔S | `FILE_CHUNK` | binary `FileChunkCodec` envelope: transfer_id, chunk_index, offset, raw data | file |
 
-Server-only types, not yet in the shared `MessageType` enum (sent as `{type, body}` JSON by `WireMapping.Extension`):
+Session messages in the shared codec use the following bodies.
 
 | Direction | Type | Body |
 |---|---|---|
@@ -129,10 +130,7 @@ chat message under the *delivery ID* `<sender_user_id>:<message_id>` (`:` is res
 delivery ID in their `CHAT_RECEIPT`; the sender always sees its own original `message_id`. Two senders that choose
 the same local ID therefore never collide and a receipt can never be attributed to the wrong sender.
 
-**Open shared-schema items (Member 1, with Members 3/4):** add `UDP_BIND`, `UDP_BIND_OK`, `LOGOUT`,
-`SESSION_ENDED`, `ERROR` to `MessageType`; optional `sender_id` in the forwarded `FileOfferBody` (today the recipient
-cannot see who offered the file); optional `error {code}` in `ChatReceiptBody` (today a FAILED receipt loses its
-reason on the wire). Until then `WireMapping` emits only what the shared schema accepts.
+A forwarded file offer includes the authenticated sender in `body.sender_id`. A client offer carrying this field is rejected. A failed chat receipt can carry `body.error.code`.
 
 Stream selection (`StreamKey`): `control`, `global`, `dm:<userA>:<userB>` (sorted pair), `file:<transfer_id>`.
 The adapter maps a key to a transport stream per peer with `openStream(peer, CONTROL|CHAT|FILE)`.
@@ -291,9 +289,9 @@ codec and `WireMapping`; grant per-stream receiver credit as `onMessage` stages 
 | `unit/ServerPresenceAndDispatchTest` | presence revisions + coalescing, heartbeat liveness, wrong endpoint, per-stream order, lane bounds, UDP logout |
 | `unit/ServerWireAndConfigTest` | strict JSON, framing on `TcpFrames`, every outbound type round-trips through `MessageCodec`/`FileChunkCodec`, config validated against `ProtocolLimits` (06) |
 | `integration/ServerTwentyClientsTest` | 20 concurrent TLS logins + binds, presence of 20, global/direct chat with receipts, spoofed session rejected, 5 logouts + 5 silent timeouts without restart, re-login, wrong password, wrong CA rejected, malformed control frames contained |
+| `integration/ServerEncryptedChatTest` | Two clients on real TLS/UDP, authenticated bind retry, heartbeat, chat receipts and binary relay during file-fragment loss |
 
-Run with `mvn test`. The integration test uses a fake in-memory transport from the test tree; it proves server
-logic, not UDP reliability.
+Run both integration tests with `mvn test`. The 20-client test isolates server routing using an in-memory UDP adapter.
 
 ## 12. Trade-offs to explain (defense)
 
@@ -311,9 +309,6 @@ logic, not UDP reliability.
 
 ## 13. Known limitations
 
-- UDP path: `UdpTranport` (Member 1) and `UdpSessionCrypto` (Member 3) are merged, but the server-side
-  `TransportAdapter` wrapping them and the client-side `SessionAuthenticator`/`UdpBinder` for this control protocol
-  are not written yet, so chat/file over real UDP is not demonstrable end-to-end. Server results come from unit tests
-  and an in-memory transport; they do not prove UDP reliability, AES-GCM or the UI.
+- `ServerEncryptedChatTest` covers two agents on real loopback TLS/UDP, a lost bind reply, invalid binding, and chat during file-fragment loss. Its file test uses the transport API and verifies bytes in memory. The separate 20-client server routing test uses an in-memory UDP adapter.
 - Plaintext is visible to the server by design (decision D08).
 - No persistence: accounts are loaded at startup; sessions, receipts and transfers do not survive a restart.

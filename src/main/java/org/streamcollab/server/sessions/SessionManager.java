@@ -45,6 +45,7 @@ public final class SessionManager {
     private final SecureRandom random;
     private final Limits limits;
     private final ReentrantLock registryLock = new ReentrantLock();
+    private long nextWireSessionId = 1;
     private final Map<String, Session> bySessionId = new ConcurrentHashMap<>();
     private final Map<String, Session> byUserId = new ConcurrentHashMap<>();
     private final List<SessionListener> listeners = new CopyOnWriteArrayList<>();
@@ -63,6 +64,13 @@ public final class SessionManager {
         listeners.add(listener);
     }
 
+    private int allocateWireSessionIdLocked() {
+        if (nextWireSessionId > Integer.MAX_VALUE) {
+            throw new ServerException(ErrorCode.BACKPRESSURE, "UDP session ID space exhausted.", false);
+        }
+        return (int) nextWireSessionId++;
+    }
+
     /**
      * Creates a new session after successful authentication. Replaces any existing session of
      * the same user.
@@ -79,12 +87,13 @@ public final class SessionManager {
             if (liveCount >= limits.maxSessions()) {
                 throw new ServerException(ErrorCode.BACKPRESSURE, "Server is at its session limit.", true);
             }
+            int wireSessionId = allocateWireSessionIdLocked();
+            created = new Session(newSessionId(), wireSessionId, userId, displayName, controlAddress,
+                    randomBytes(32), clock.now(), clock.nanoTime());
             if (existing != null) {
                 endLocked(existing);
                 replaced = existing;
             }
-            created = new Session(newSessionId(), userId, displayName, controlAddress,
-                    randomBytes(32), clock.now(), clock.nanoTime());
             bySessionId.put(created.sessionId(), created);
             byUserId.put(userId, created);
         } finally {

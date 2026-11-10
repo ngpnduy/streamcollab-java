@@ -36,20 +36,10 @@ import org.streamcollab.shared.protocol.FileChunkCodec;
  * outbound      : switch (WireMapping.encode(message)) {
  *                   case Shared s    -> MessageCodec.encodeMessage(s.message())
  *                   case Chunk c     -> c.payload()                    (already FileChunkCodec bytes)
- *                   case Extension e -> server-only type, see below }
+ *                 }
  * </pre>
  *
- * <h2>Server-only types (not yet in the shared {@code MessageType} enum)</h2>
- * {@code UDP_BIND}, {@code UDP_BIND_OK}, {@code LOGOUT}, {@code SESSION_ENDED} and {@code ERROR} are
- * returned as {@link Extension} ({@code {type, body}} JSON via {@link Json}) and decoded by
- * {@link #decodeBind} / {@link #fromExtension}. They should be added to the shared enum (Member 1).
- *
- * <h2>Known schema gaps (shared schema has no field for them yet)</h2>
- * <ul>
- *   <li>Forwarded {@code FILE_OFFER} cannot carry {@code sender_id}; top-level {@code recipient_id} is
- *       the addressed recipient. Proposal: optional {@code sender_id} in {@code FileOfferBody}.</li>
- *   <li>{@code CHAT_RECEIPT FAILED} cannot carry the error code. Proposal: optional {@code error}.</li>
- * </ul>
+ * Bind confirmation, session end and errors also have typed schemas in MessageCodec.
  * All decoders reject malformed input with {@link IllegalArgumentException} (map to PROTOCOL_ERROR).
  */
 public final class WireMapping {
@@ -57,7 +47,7 @@ public final class WireMapping {
     }
 
     /** Result of encoding an outbound server message. */
-    public sealed interface Encoded permits Shared, Chunk, Extension {
+    public sealed interface Encoded permits Shared, Chunk {
     }
 
     /** Encode with {@code MessageCodec.encodeMessage}. */
@@ -66,13 +56,6 @@ public final class WireMapping {
 
     /** Binary FILE_CHUNK envelope already encoded with {@link FileChunkCodec}. */
     public record Chunk(byte[] payload) implements Encoded {
-    }
-
-    /** Server-only message type (see class comment). */
-    public record Extension(String type, Map<String, Object> body) implements Encoded {
-        public String toJson() {
-            return Json.write(Json.obj("type", type, "body", body));
-        }
     }
 
     /** Parsed UDP_BIND {session_id, nonce, proof}. */
@@ -90,9 +73,13 @@ public final class WireMapping {
             case ChatSendBody b -> new Messages.ChatSend(b.messageId(), target(b.target()), b.text());
             case ChatReceiptBody b -> new Messages.ChatReceipt(b.messageId(), b.recipientId(),
                     ChatStatus.valueOf(b.status().name()), null);
+            case MessageSchemas.LogoutBody ignored -> new Messages.Logout();
             case HeartbeatBody b -> new Messages.Heartbeat(b.timestamp());
-            case FileOfferBody b -> new Messages.FileOffer(b.transferId(), required(m.recipientId(), "recipient_id"),
-                    b.filename(), b.sizeBytes(), b.chunkSize(), b.sha256());
+            case FileOfferBody b -> {
+                if (b.senderId() != null) throw new IllegalArgumentException("Client offer cannot assert sender_id");
+                yield new Messages.FileOffer(b.transferId(), required(m.recipientId(), "recipient_id"),
+                        b.filename(), b.sizeBytes(), b.chunkSize(), b.sha256());
+            }
             case FileAcceptBody b -> new Messages.FileAccept(b.transferId());
             case FileRejectBody b -> new Messages.FileReject(b.transferId(), b.reason());
             case FileFinishBody b -> new Messages.FileFinish(b.transferId());
@@ -154,7 +141,8 @@ public final class WireMapping {
                     new MessageSchemas.Target(MessageSchemas.TargetKind.valueOf(d.target().kind().name()),
                             d.target().userId())));
             case Messages.ChatReceipt r -> shared(MessageType.CHAT_RECEIPT, new ChatReceiptBody(r.messageId(),
-                    r.recipientId(), ReceiptStatus.valueOf(r.status().name())));
+                    r.recipientId(), ReceiptStatus.valueOf(r.status().name()),
+                    r.error() == null ? null : new MessageSchemas.ReceiptError(r.error().name())));
             case Messages.PresenceUpdate p -> {
                 List<UserSummary> users = new ArrayList<>();
                 for (Messages.UserEntry u : p.users()) {
@@ -164,7 +152,7 @@ public final class WireMapping {
             }
             case Messages.HeartbeatAck h -> shared(MessageType.HEARTBEAT, new HeartbeatBody(h.timestamp()));
             case Messages.FileOfferNotice o -> new Shared(new AppMessage(MessageType.FILE_OFFER, null,
-                    new FileOfferBody(o.transferId(), o.filename(), o.sizeBytes(), o.chunkSize(), o.sha256()),
+                    new FileOfferBody(o.transferId(), o.filename(), o.sizeBytes(), o.chunkSize(), o.sha256(), o.senderId()),
                     recipientUserId));
             case Messages.FileAccept a -> shared(MessageType.FILE_ACCEPT, new FileAcceptBody(a.transferId()));
             case Messages.FileReject r -> shared(MessageType.FILE_REJECT, new FileRejectBody(r.transferId(),
@@ -176,17 +164,11 @@ public final class WireMapping {
                     c.verifiedSha256()));
             case Messages.FileCancel c -> shared(MessageType.FILE_CANCEL, new FileCancelBody(c.transferId(),
                     reason(c.reason())));
-            case Messages.BindOk b -> new Extension("UDP_BIND_OK", Json.obj("session_id", b.sessionId(),
-                    "user_id", b.userId()));
-            case Messages.SessionEnded s -> new Extension("SESSION_ENDED", Json.obj("reason", s.reason()));
-            case Messages.ErrorNotice e -> {
-                Map<String, Object> body = Json.obj("code", e.code().name(), "message", e.message(),
-                        "retryable", e.retryable());
-                if (e.refId() != null) {
-                    body.put("ref_id", e.refId());
-                }
-                yield new Extension("ERROR", body);
-            }
+            case Messages.BindOk b -> shared(MessageType.UDP_BIND_OK,
+                    new MessageSchemas.BindOkBody(b.sessionId(), b.userId()));
+            case Messages.SessionEnded s -> shared(MessageType.SESSION_ENDED, new MessageSchemas.SessionEndedBody(s.reason()));
+            case Messages.ErrorNotice e -> shared(MessageType.ERROR,
+                    new MessageSchemas.ErrorBody(e.code().name(), e.message(), e.retryable(), e.refId()));
         };
     }
 

@@ -37,6 +37,12 @@ public class UdpTranport implements ReliableTransport, AutoCloseable {
         return result.minimalCompletionStage();
     }
 
+    /** Install the single asynchronous server consumer before binding a peer. */
+    public CompletionStage<Void> consumeStreams(
+            java.util.function.Function<TransportEvent, CompletionStage<Void>> consumer) {
+        return events.consumeStreams(consumer);
+    }
+
     @Override
     public CompletionStage<TransportEvent> receive() {
         return events.receive();

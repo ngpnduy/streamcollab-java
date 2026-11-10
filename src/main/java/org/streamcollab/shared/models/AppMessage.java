@@ -33,6 +33,12 @@ public record AppMessage(
         property = "type"
     )
     @JsonSubTypes({
+        @JsonSubTypes.Type(value = MessageSchemas.BindBody.class, name = "UDP_BIND"),
+        @JsonSubTypes.Type(value = MessageSchemas.BindOkBody.class, name = "UDP_BIND_OK"),
+        @JsonSubTypes.Type(value = MessageSchemas.LogoutBody.class, name = "LOGOUT"),
+        @JsonSubTypes.Type(value = MessageSchemas.SessionEndedBody.class, name = "SESSION_ENDED"),
+        @JsonSubTypes.Type(value = MessageSchemas.ErrorBody.class, name = "ERROR"),
+
         @JsonSubTypes.Type(value = ChatSendBody.class, name = "CHAT_SEND"),
         @JsonSubTypes.Type(value = ChatDeliverBody.class, name = "CHAT_DELIVER"),
         @JsonSubTypes.Type(value = ChatReceiptBody.class, name = "CHAT_RECEIPT"),
@@ -58,6 +64,7 @@ public record AppMessage(
     }
 
     public enum MessageType {
+        UDP_BIND, UDP_BIND_OK, LOGOUT, SESSION_ENDED, ERROR,
         CHAT_SEND,
         CHAT_DELIVER,
         CHAT_RECEIPT,
