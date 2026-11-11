@@ -9,7 +9,7 @@ A five-person Computer Networks assignment: a Java client-server collaboration a
 | Server: TLS handshake, login, sessions, presence, chat routing, file relay | Member 2 | Implemented, JUnit unit + 20-client integration tests ([docs/server.md](docs/server.md)) |
 | Reliable UDP transport, protocol codec | Member 1 | Implemented, including the encrypted server UDP adapter and transport checks |
 | TLS connection supervisor, UDP security, chat service, local HTTP bridge | Member 3 | Integrated with team-server TLS login and authenticated UDP binding |
-| File transfer service, congestion control | Member 4 | Pending |
+| File transfer service, congestion control | Member 4 | Standalone modules and relay compatibility tests; agent/HTTP and production controller integration pending ([handoff](docs/member4-handoff.md)) |
 | Browser UI, mock agent, validation contract | Member 5 | Implemented against the mock agent |
 
 The example server configuration enables encrypted UDP. The TLS control channel issues credentials for the agent to bind its UDP socket. See [the binding protocol](docs/server.md).

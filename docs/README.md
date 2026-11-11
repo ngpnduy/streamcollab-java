@@ -27,3 +27,6 @@ No benchmark results, completed features, or instructor approvals are claimed in
 
 - [Member 3 Stage 6: Client Agent, provider seam and HTTP examples](member3-stage6-client-agent.md)
 - [Member 3 Stage 6 verification and remaining integration gates](test-results/member3-stage6.md)
+
+- [Member 4: module interfaces and integration handoff](member4-handoff.md)
+- [Member 4: verification record](test-results/2026-11-10-member4.md)
