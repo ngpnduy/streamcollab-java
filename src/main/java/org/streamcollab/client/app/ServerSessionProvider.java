@@ -1,6 +1,7 @@
 package org.streamcollab.client.app;
 
 import java.net.*;
+import org.streamcollab.shared.congestion.AimdController;
 import java.time.Duration;
 import java.util.function.Function;
 import org.streamcollab.shared.transport.TransportFeedback;
@@ -25,7 +26,7 @@ public final class ServerSessionProvider implements ClientSessionProvider {
 
     public ServerSessionProvider() {
         this(DatagramIo::new,
-                peer -> (now, flight) -> ProtocolLimits.MAX_UDP_PAYLOAD_BYTES);
+                peer -> new AimdController());
     }
 
     public ServerSessionProvider(DatagramIo.Factory sockets,

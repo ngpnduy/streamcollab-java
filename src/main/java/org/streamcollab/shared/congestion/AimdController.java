@@ -1,6 +1,8 @@
 package org.streamcollab.shared.congestion;
 
 import org.streamcollab.shared.transport.TransportFeedback;
+import org.streamcollab.shared.transport.TransportConfig;
+import java.util.concurrent.TimeUnit;
 
 /** Peer-loop confined AIMD controller. Transport owns in-flight accounting. */
 public final class AimdController implements TransportFeedback {
@@ -9,6 +11,11 @@ public final class AimdController implements TransportFeedback {
     private double window, threshold, tokens, rtt;
     private long updated, highest, recovery;
     private boolean initialized;
+
+    /** Uses the transport's initial RTT until authenticated ACK samples arrive. */
+    public AimdController() {
+        this(TimeUnit.MILLISECONDS.toNanos(TransportConfig.defaultConfig().initialRttMs()));
+    }
 
     public AimdController(long initialRttNanos) {
         if (initialRttNanos <= 0) throw new IllegalArgumentException("RTT must be positive");

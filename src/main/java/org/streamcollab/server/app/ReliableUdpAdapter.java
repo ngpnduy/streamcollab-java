@@ -2,6 +2,7 @@ package org.streamcollab.server.app;
 
 import java.io.IOException;
 import java.net.*;
+import org.streamcollab.shared.congestion.AimdController;
 import org.streamcollab.shared.protocol.ProtocolException;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -30,7 +31,7 @@ public final class ReliableUdpAdapter implements TransportAdapter {
     private volatile boolean closed;
 
     public ReliableUdpAdapter(ServerConfig config) {
-        this(config, DatagramIo::new, peer -> (now, flight) -> ProtocolLimits.MAX_UDP_PAYLOAD_BYTES);
+        this(config, DatagramIo::new, peer -> new AimdController());
     }
 
     public ReliableUdpAdapter(ServerConfig config, DatagramIo.Factory sockets,

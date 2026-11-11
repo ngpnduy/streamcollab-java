@@ -160,3 +160,23 @@ server routing; older deliveries without target are rejected by the new codec.
 It does not change the packet layout or fabricate a LOGIN_OK/binding schema.
 See [Client Agent handoff](member3-stage6-client-agent.md) for the provider seam,
 receipt boundary, heartbeat defaults and exact HTTP/UI payloads.
+
+
+## AIMD in the client and server
+
+ServerSessionProvider and ReliableUdpAdapter create a fresh AimdController for each
+authenticated session. Its initial RTT is the transport default of 500 ms. A new login
+creates fresh congestion state. Control, chat, file and retransmitted DATA share the
+peer's congestion window and pacing budget. ACK-only traffic has its own dispatch path.
+
+The controller starts with a 12,000-byte window and a 2,400-byte pacing burst. ACK samples
+update the RTT estimate and grow the window. Loss halves the window once per recovery
+epoch, down to a minimum of 2,400 bytes. Late ACKs for packets already reported lost do
+not grow the window. The peer loop supplies wire-byte accounting and serializes callbacks.
+
+Run `mvn -Dtest=AimdControllerTest,ServerEncryptedChatTest test` to check pacing/recovery
+and the encrypted server path. The integration test uses AIMD on both sides, withholds
+a file fragment until independent chat arrives, then verifies file recovery. It observes
+ACK/loss callbacks, window reduction and in-flight accounting, including fresh sessions
+after logout. This evidence covers local functional behavior. Browser file integration
+and the 20-session impairment scenario remain separate acceptance work.

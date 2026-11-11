@@ -1,6 +1,7 @@
 package org.streamcollab.integration;
 
 import java.nio.file.Path;
+import org.streamcollab.shared.congestion.AimdController;
 import java.net.*;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -50,6 +51,7 @@ class ServerEncryptedChatTest {
             accounts.add(new Account(name, name, hasher.hash("test-password".toCharArray(), PasswordHasher.MIN_ITERATIONS), false));
         var provider = ServiceLoader.load(ClientSessionProvider.class).findFirst().orElseThrow();
         var lostBindReply = new AtomicBoolean();
+        var serverControllers = new ConcurrentHashMap<String, ObservedAimd>();
         var adapter = new ReliableUdpAdapter(config, (socket, limit) -> new DatagramIo(socket, limit) {
             @Override public void send(byte[] bytes, SocketAddress target) throws IOException {
                 // Drop one authenticated bootstrap reply, without inspecting its plaintext.
@@ -57,7 +59,11 @@ class ServerEncryptedChatTest {
                         && lostBindReply.compareAndSet(false, true)) return;
                 super.send(bytes, target);
             }
-        }, peer -> (now, inFlight) -> ProtocolLimits.MAX_UDP_PAYLOAD_BYTES);
+        }, peer -> {
+            var controller = new ObservedAimd();
+            assertNull(serverControllers.putIfAbsent(peer, controller), "Each session gets its own controller");
+            return controller;
+        });
         try (var server = new StreamCollabServer(config, new AccountStore(accounts), serverTls, adapter,
                     org.streamcollab.server.sessions.ServerClock.SYSTEM);
              var httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -93,6 +99,9 @@ class ServerEncryptedChatTest {
             request(alice, "/api/logout", Map.of());
             await(() -> server.sessions().activeSessions().isEmpty(), "Both sessions ended");
             fileLossWhileChatting(server, connector);
+            assertEquals(4, serverControllers.size(), "Relogin creates fresh per-session controllers");
+            assertTrue(serverControllers.values().stream().allMatch(c -> c.sent.get() > 0 && c.acks.get() > 0));
+            assertTrue(serverControllers.values().stream().allMatch(c -> c.violations.isEmpty()));
         }
     }
     // Use the transport API directly so file relay can be tested before the file UI is available.
@@ -100,6 +109,7 @@ class ServerEncryptedChatTest {
         var endpoint = new ServerEndpoint("localhost",server.controlPort());
         var blockedStream = new AtomicInteger(-1);
         var dropped = new CountDownLatch(1);
+        var controller = new ObservedAimd();
         var provider = new ServerSessionProvider((socket, limit) -> new DatagramIo(socket, limit) {
             @Override public void send(byte[] wire, SocketAddress destination) throws IOException {
                 var h = PacketHeader.fromBytes(wire);
@@ -110,7 +120,7 @@ class ServerEncryptedChatTest {
                 }
                 super.send(wire, destination);
             }
-        }, peer -> (now,flight) -> 1200);
+        }, peer -> controller);
         var normal = new ServerSessionProvider();
         try (var ca = connector.connect(endpoint); var cb = connector.connect(endpoint);
              var alice = new LoginCredentials("alice", "test-password".toCharArray());
@@ -144,6 +154,64 @@ class ServerEncryptedChatTest {
             String computed = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(received.data()));
             send(b,offered.streamId(),new AppMessage(FILE_COMPLETE,null,new FileCompleteBody("t1",computed)));
             next(a,FILE_COMPLETE);
+            assertTrue(controller.losses.get() > 0, "Missing fragment reaches the AIMD loss callback");
+            assertTrue(controller.reductions.get() > 0, "Loss reduces the congestion window");
+            assertTrue(controller.acks.get() > 0, "Successful sends reach the ACK callback");
+            assertTrue(controller.sent.get() > 0);
+            assertTrue(controller.violations.isEmpty(), controller.violations.toString());
+        }
+    }
+
+    /** Observe real feedback without changing the AIMD budget or recovery decisions. */
+    private static final class ObservedAimd implements TransportFeedback {
+        private final AimdController delegate = new AimdController();
+        private final Map<Long, Integer> outstanding = new HashMap<>();
+        final AtomicInteger sent = new AtomicInteger();
+        final AtomicInteger acks = new AtomicInteger();
+        final AtomicInteger losses = new AtomicInteger();
+        final AtomicInteger reductions = new AtomicInteger();
+        final Queue<String> violations = new ConcurrentLinkedQueue<>();
+
+        public int allowedBytes(long now, long inFlight) {
+            long expected = outstanding.values().stream().mapToLong(Integer::longValue).sum();
+            if (inFlight != expected) violations.add("In-flight bytes disagree with controller feedback");
+            return delegate.allowedBytes(now, inFlight);
+        }
+
+        public void sent(Packet packet) {
+            if (outstanding.put(packet.number(), packet.wireBytes()) != null)
+                violations.add("Packet number reused");
+            delegate.sent(packet);
+            sent.incrementAndGet();
+        }
+
+        public void acknowledged(Packet packet, long receivedAt, boolean previouslyLost) {
+            if (!previouslyLost) release(packet);
+            delegate.acknowledged(packet, receivedAt, previouslyLost);
+            acks.incrementAndGet();
+        }
+
+        public void lost(Packet packet) {
+            release(packet);
+            long before = delegate.congestionWindowBytes();
+            delegate.lost(packet);
+            if (delegate.congestionWindowBytes() < before) reductions.incrementAndGet();
+            losses.incrementAndGet();
+        }
+
+        public void discarded(Packet packet) {
+            release(packet);
+            delegate.discarded(packet);
+        }
+
+        private void release(Packet packet) {
+            if (!Objects.equals(outstanding.remove(packet.number()), packet.wireBytes()))
+                violations.add("Packet accounted more than once");
+        }
+
+        public void pathReset() {
+            outstanding.clear();
+            delegate.pathReset();
         }
     }
 
