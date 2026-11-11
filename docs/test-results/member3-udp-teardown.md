@@ -64,7 +64,16 @@ and fails if cleanup futures or captured background exceptions report errors.
 It prints PASS only after this gate, rather than exiting immediately after the
 41 foreground assertions.
 
-## Member 5 Windows retest
+## Member 5 Windows retest — confirmed
+
+Member 5 reported testing commit `c57e9ad` in Git Bash on Windows 11 with
+JDK 21 and Maven 3.10.0 (environment versions as reported). All five teardown
+checks and 41 Client Agent integration assertions passed. The final binding
+termination gate passed, no uncaught background exception appeared, and the
+previous `UDP send worker is closed` error did not recur. This is teammate
+verification of `c57e9ad`; it does not certify later changes from `main`.
+
+### Retest command
 
 After pulling the fix on the Member 3 branch, run in Git Bash with JDK 21/Maven:
 
@@ -82,3 +91,28 @@ There should be no uncaught shutdown stack trace. Record commit, tool versions,
 exit code, stdout and stderr; remove any private launch URL/token. Launcher and
 UI retest is optional unless a new startup issue appears; this patch changes
 transport shutdown, not the missing Member 2 provider or login schema.
+
+## Main synchronization — 2026-11-10
+
+Updated `feature/member3-connection` from `c57e9ad` to team `main` at `881a037`
+by fast-forward, without conflicts. Main already contains the teardown fix via
+merge `515c71c`; no duplicate merge or production code patch was needed.
+This update also includes the server session provider and authenticated UDP
+integration. Earlier missing-provider observations above describe older commits.
+
+Local verification after synchronization: macOS 26.6.2, Microsoft OpenJDK
+21.0.11, Maven 3.9.16.
+
+| Command | Result |
+|---|---|
+| `bash scripts/test-member3-stage6.sh` | Five teardown checks + 41 integration assertions PASS; all bindings terminated, no uncaught background exception |
+| `mvn -q test` | 56 tests, zero failures/errors/skips; includes encrypted server chat and 20-client TLS scenarios |
+| `bash scripts/check-member1.sh` | All 14 executable checks PASS |
+| `git diff --check` | PASS |
+| `node --test src/test/js/*.test.js` | NOT RUN: `node` executable unavailable in this environment |
+
+The 20-client TLS suite uses its test transport; it is not evidence of 20 browser
+clients using encrypted UDP. Browser UI and Windows execution of the synchronized
+main revision were not rerun here. Member 5's Windows confirmation above applies
+to `c57e9ad`. The branch is prepared for group review; no direct update to `main`
+is performed by this synchronization.
