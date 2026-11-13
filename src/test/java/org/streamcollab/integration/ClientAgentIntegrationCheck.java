@@ -244,7 +244,7 @@ public final class ClientAgentIntegrationCheck {
             check("DIRECT".equals(received.get("conversation_kind")) && "alice".equals(received.get("conversation_peer_id")),"direct routed to sender conversation");
             check(request(alice,"/api/messages",direct).body().equals(directReply.body()),"command dedup preserves logical ID");
             check(records(bob,"recent_received").size()==2,"no duplicate application delivery");
-            check(request(bob,"/api/uploads",Map.of()).statusCode()==501,"no fabricated file service");
+            check(request(bob,"/api/uploads",Map.of()).statusCode()==415,"file upload requires raw binary framing");
             long revision=((Number)data(bob).get("presence_revision")).longValue();
             String presenceCursor=(String)data(bob).get("cursor");
             server.peers.get("bob").send(server.peers.get("bob").control,new AppMessage(PRESENCE_UPDATE,null,new PresenceUpdateBody(0,List.of())));

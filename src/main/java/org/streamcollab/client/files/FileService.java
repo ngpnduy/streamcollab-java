@@ -89,7 +89,7 @@ public final class FileService implements AutoCloseable {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    private static void validateFilename(String name) {
+    static void validateFilename(String name) {
         if (name == null || name.isEmpty() || !StandardCharsets.UTF_8.newEncoder().canEncode(name)
                 || name.getBytes(StandardCharsets.UTF_8).length > ProtocolLimits.MAX_FILENAME_LENGTH
                 || name.codePoints().anyMatch(Character::isISOControl)) {
@@ -110,6 +110,10 @@ public final class FileService implements AutoCloseable {
     }
 
     public CompletionStage<String> offer(String recipient, Path source) {
+        return offer(recipient, source, source == null ? null : source.getFileName().toString());
+    }
+
+    public CompletionStage<String> offer(String recipient, Path source, String filename) {
         return workers.submit(() -> {
             if (recipient == null || recipient.isBlank() || recipient.length() > 64 || recipient.equals(user) || source == null)
                 throw new FileFailure(FileFailure.Code.INVALID_REQUEST);
@@ -117,7 +121,7 @@ public final class FileService implements AutoCloseable {
             t.id = UUID.randomUUID().toString();
             t.sender = user;
             t.recipient = recipient;
-            t.filename = source.getFileName().toString();
+            t.filename = filename;
             validateFilename(t.filename);
             t.size = Files.size(source);
             t.chunkSize = CHUNK_SIZE;
@@ -226,6 +230,15 @@ public final class FileService implements AutoCloseable {
 
     /** The dispatcher must preserve incoming order; the ACCEPT future includes sender work. */
     public CompletionStage<Void> incomingControl(String id, AppMessage message) {
+        return incomingControl(id, message, false);
+    }
+
+    /** Release the receive lane after applying ACCEPT, while the sender runs independently. */
+    public CompletionStage<Void> dispatchControl(String id, AppMessage message) {
+        return incomingControl(id, message, true);
+    }
+
+    private CompletionStage<Void> incomingControl(String id, AppMessage message, boolean detachSend) {
         return workers.submit(() -> {
             Transfer t = require(id);
             boolean transmit = false;
@@ -282,7 +295,11 @@ public final class FileService implements AutoCloseable {
                     default -> throw new FileFailure(FileFailure.Code.PROTOCOL_ERROR);
                 }
             }
-            if (transmit) transmit(t);
+            if (transmit && detachSend) {
+                workers.submit(() -> { transmit(t); return null; }).whenComplete((ok, failure) -> {
+                    if (failure != null) failTransfer(id, FileFailure.from(failure).code());
+                });
+            } else if (transmit) transmit(t);
             if (complete) {
                 try { send(t, FILE_COMPLETE, new FileCompleteBody(id, t.hash)); }
                 finally { port.close(id); }
@@ -385,7 +402,18 @@ public final class FileService implements AutoCloseable {
     /** Called with the transfer lock; never acquire a transfer lock while holding events. */
     private void publish(Transfer t) {
         synchronized (events) {
-            if (events.size() == 500) events.removeFirst();
+            if (events.size() == 500) {
+                // Keep at least the newest snapshot for each transfer on a slow poll.
+                var seen = new java.util.HashSet<String>();
+                var newestFirst = events.descendingIterator();
+                while (newestFirst.hasNext()) {
+                    var snapshot = newestFirst.next();
+                    if (snapshot.transferId().equals(t.id) || !seen.add(snapshot.transferId())) {
+                        newestFirst.remove();
+                        break;
+                    }
+                }
+            }
             events.addLast(view(t));
         }
     }
@@ -434,6 +462,16 @@ public final class FileService implements AutoCloseable {
             return t.path;
         }
     }
+
+    public void failTransfer(String id, FileFailure.Code code) {
+        Transfer t = transfers.get(id);
+        if (t != null) synchronized (t) {
+            end(t, FAILED, code, false);
+            port.close(id);
+        }
+    }
+
+    Path uploadDirectory() { return storage.directory; }
 
     public void expire() {
         long now = clock.getAsLong();

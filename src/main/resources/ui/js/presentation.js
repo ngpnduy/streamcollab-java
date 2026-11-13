@@ -6,15 +6,17 @@
     ONLINE: 'Online', RECONNECTING: 'Reconnecting…', FAILED: 'Connection failed'
   };
   const transferLabels = {
-    TRANSFERRING: 'Sending file…', VERIFYING: 'Checking file integrity…', COMPLETED: 'Ready',
+    ACCEPTED: 'Accepted', TRANSFERRING: 'Sending file…', VERIFYING: 'Checking file integrity…', COMPLETED: 'Ready',
     FAILED: 'Transfer interrupted', CANCELLED: 'Cancelled', REJECTED: 'Declined'
   };
   const copy = {
     connectionLabel(state) { return connectionLabels[state] || state; },
     transferLabel(transfer) {
       if (transfer.state === 'TRANSFERRING' && transfer.progress !== undefined)
-        return `${transfer.progress}% ${transfer.direction === 'RECEIVE' ? 'received locally' : 'acknowledged by server'} (simulated)`;
+        return `${transfer.progress}% ${transfer.direction === 'RECEIVE' ? 'received locally' : 'acknowledged by server'}${transfer.live ? '' : ' (simulated)'}`;
       if (transfer.state === 'TRANSFERRING' && transfer.direction === 'RECEIVE') return 'Receiving file…';
+      if (transfer.live && transfer.errorCode && transfer.state === 'FAILED')
+        return `Transfer interrupted · ${transfer.errorCode}`;
       if (transfer.state === 'OFFERED') {
         return transfer.direction === 'SEND'
           ? `Waiting for ${transfer.recipientName || 'the recipient'} to accept`

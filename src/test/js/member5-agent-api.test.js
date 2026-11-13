@@ -11,7 +11,7 @@ function fixture({hash = '#agent_token=private-fixture', route} = {}) {
   const state = {messages: [], connection: 'DISCONNECTED'};
   const snapshot = {connection_state: 'ONLINE', current_user_id: 'demo', recent_received: [], recent_outbound: [], transfers: [], cursor: 'instance:0'};
   const reply = (status, body) => ({ok: status < 400, status, json: async () => body});
-  const ctx = {window: {previewApi: {preview: true}, addEventListener() {}}, location: {hash, pathname: '/'},
+  const ctx = {window: {previewApi: {preview: true}, addEventListener() {}}, crypto: {randomUUID: () => 'file-request-1'}, location: {hash, pathname: '/'},
     history: {replaceState: (...args) => history.push(args)}, URLSearchParams,
     document: {getElementById: () => errors}, uiState: state,
     updateState: patch => Object.assign(state, patch), setTimeout, clearTimeout,
@@ -168,5 +168,43 @@ test('switching authenticated user discards unresolved commands from previous ac
     f.snapshot.current_user_id = 'another-user';
     await f.api.start();
     assert.equal(f.state.messages.length, 0);
+  } finally { f.close(); }
+});
+
+test('live file commands send raw bytes and use authenticated download after completion', async () => {
+  const file = {name: 'notes.bin'};
+  const completed = {transfer_id: 'file-1', filename: file.name, direction: 'RECEIVE',
+    state: 'COMPLETED', total_bytes: 10, transferred_bytes: 10, download_available: true};
+  const blob = {size: 10};
+  const f = fixture({route: (path, options, reply, snapshot) => {
+    if (path === '/api/state') {
+      snapshot.file_service_ready = true;
+      snapshot.transfers = [{...completed, state: 'OFFERED', transferred_bytes: 0, download_available: false}];
+    }
+    if (path === '/api/events?after=instance:0') return reply(200, {data: {
+      events: [{type: 'TRANSFER_STATE_CHANGED', data: completed}], next_cursor: 'instance:1'
+    }});
+    if (path === '/api/uploads') {
+      assert.equal(options.body, file);
+      assert.equal(options.headers['Content-Type'], 'application/octet-stream');
+      return reply(200, {data: {upload_id: 'upload-1'}});
+    }
+    if (path === '/api/transfers') {
+      assert.deepEqual(JSON.parse(options.body), {request_id: 'file-request-1',
+        upload_id: 'upload-1', recipient_id: 'peer', filename: file.name});
+      return reply(202, {data: {transfer_id: 'file-1'}});
+    }
+    if (path === '/api/transfers/file-1/download') {
+      assert.equal(options.headers['X-Agent-Token'], 'private-fixture');
+      return {ok: true, blob: async () => blob};
+    }
+  }});
+  try {
+    await f.api.start(); await tick();
+    await f.api.transfers(file, 'peer');
+    assert.equal(f.state.transfers.length, 1);
+    assert.equal(f.state.transfers[0].progress, 100);
+    assert.equal(f.state.transfers[0].downloadAvailable, true);
+    assert.equal(await f.api.download(f.state.transfers[0]), blob);
   } finally { f.close(); }
 });

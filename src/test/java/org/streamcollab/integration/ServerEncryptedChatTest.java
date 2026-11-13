@@ -19,6 +19,8 @@ import org.streamcollab.shared.security.*;
 import org.streamcollab.server.sessions.*;
 import java.util.concurrent.*;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.*;
@@ -94,16 +96,93 @@ class ServerEncryptedChatTest {
             request(alice, "/api/messages", Map.of("request_id","global-1","text","hello all",
                     "target",Map.of("kind","GLOBAL")));
             await(() -> records(bob,"recent_received").size() == 2, "Global chat arrived after direct chat");
+            filesThroughHttp(alice, bob, httpClient, server);
             assertEquals(200, request(bob, "/api/logout", Map.of()).statusCode());
             await(() -> server.sessions().activeSessionForUser("bob").isEmpty(), "Logout releases the UDP session");
             request(alice, "/api/logout", Map.of());
             await(() -> server.sessions().activeSessions().isEmpty(), "Both sessions ended");
             fileLossWhileChatting(server, connector);
-            assertEquals(4, serverControllers.size(), "Relogin creates fresh per-session controllers");
+            assertEquals(5, serverControllers.size(), "Relogin creates fresh per-session controllers");
             assertTrue(serverControllers.values().stream().allMatch(c -> c.sent.get() > 0 && c.acks.get() > 0));
             assertTrue(serverControllers.values().stream().allMatch(c -> c.violations.isEmpty()));
         }
     }
+    private static void filesThroughHttp(ClientAgent alice, ClientAgent bob, HttpClient client, StreamCollabServer server) throws Exception {
+        byte[] original = new byte[32769];
+        new Random(17).nextBytes(original);
+        String cursor = (String) data(bob).get("cursor");
+        String id = offerFile(alice, client, original, "file-1", "bản thử.bin");
+        String path = "/api/transfers/" + id;
+        await(() -> "OFFERED".equals(transferState(bob, id)), "Bob sees incoming file offer");
+        var events = request(bob, "/api/events?after=" + cursor, null);
+        assertEquals(200, events.statusCode());
+        assertTrue(events.body().contains("FILE_OFFERED") && events.body().contains(id));
+        assertEquals(409, download(bob, client, path).statusCode());
+        assertEquals(200, request(bob, path + "/accept", Map.of()).statusCode());
+        await(() -> "COMPLETED".equals(transferState(bob, id)), "Bob verified the file");
+        await(() -> "COMPLETED".equals(transferState(alice, id)), "Alice received completion");
+        var received = download(bob, client, path);
+        assertEquals(200, received.statusCode());
+        assertArrayEquals(original, received.body());
+        assertTrue(received.headers().firstValue("content-disposition").orElseThrow().startsWith("attachment;"));
+        assertEquals(409, download(alice, client, path).statusCode());
+
+        String rejected = offerFile(alice, client, new byte[0], "file-2", "empty.txt");
+        await(() -> "OFFERED".equals(transferState(bob, rejected)), "Bob sees second offer");
+        assertEquals(200, request(bob, "/api/transfers/" + rejected + "/reject", Map.of()).statusCode());
+        await(() -> "REJECTED".equals(transferState(alice, rejected)), "Alice sees rejection");
+
+        String cancelled = offerFile(alice, client, new byte[1], "file-3", "cancel.bin");
+        await(() -> "OFFERED".equals(transferState(bob, cancelled)), "Bob sees third offer");
+        assertEquals(200, request(alice, "/api/transfers/" + cancelled + "/cancel", Map.of()).statusCode());
+        await(() -> "CANCELLED".equals(transferState(bob, cancelled)), "Bob sees cancellation");
+
+        String interrupted = offerFile(alice, client, new byte[1], "file-4", "disconnect.bin");
+        await(() -> "OFFERED".equals(transferState(bob, interrupted)), "Bob sees fourth offer");
+        var bobSession = server.sessions().activeSessionForUser("bob").orElseThrow();
+        assertTrue(server.sessions().expire(bobSession.sessionId(), EndReason.TRANSPORT_TIMEOUT));
+        await(() -> "RECONNECTING".equals(data(bob).get("connection_state")), "Bob detects session loss");
+        assertEquals("FAILED", transferState(bob, interrupted));
+        assertEquals(401, download(bob, client, path).statusCode());
+        assertEquals(202, request(bob, "/api/login", Map.of("username", "bob", "password", "test-password",
+                "server_host", "localhost", "server_tcp_port", server.controlPort())).statusCode());
+        await(() -> "ONLINE".equals(data(bob).get("connection_state")), "Bob signs in again");
+        assertTrue(records(bob, "transfers").isEmpty());
+        assertEquals(404, download(bob, client, path).statusCode());
+        assertEquals(202, request(alice, "/api/messages", Map.of("request_id", "after-relogin",
+                "text", "Welcome back", "target", Map.of("kind", "DIRECT", "user_id", "bob"))).statusCode());
+        await(() -> records(bob, "recent_received").stream().anyMatch(m -> "Welcome back".equals(m.get("text"))),
+                "Bob receives chat in the fresh session");
+    }
+
+    private static String offerFile(ClientAgent agent, HttpClient client, byte[] bytes, String requestId,
+                                    String name) throws Exception {
+        var upload = client.send(fileRequest(agent, "/api/uploads")
+                .header("Content-Type", "application/octet-stream")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, upload.statusCode(), upload.body());
+        String uploadId = (String) MiniJson.obj(MiniJson.object(upload.body()).get("data")).get("upload_id");
+        var command = Map.of("upload_id", uploadId, "request_id", requestId, "recipient_id", "bob", "filename", name);
+        var offered = request(agent, "/api/transfers", command);
+        assertEquals(202, offered.statusCode(), offered.body());
+        assertEquals(offered.body(), request(agent, "/api/transfers", command).body(), "Offer retry is idempotent");
+        return (String) MiniJson.obj(MiniJson.object(offered.body()).get("data")).get("transfer_id");
+    }
+
+    private static HttpRequest.Builder fileRequest(ClientAgent agent, String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + agent.port() + path))
+                .timeout(Duration.ofSeconds(15)).header("X-Agent-Token", agent.tokenForTrustedLauncher());
+    }
+
+    private static HttpResponse<byte[]> download(ClientAgent agent, HttpClient client, String path) throws Exception {
+        return client.send(fileRequest(agent, path + "/download").build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private static Object transferState(ClientAgent agent, String id) {
+        return records(agent, "transfers").stream().filter(t -> id.equals(t.get("transfer_id")))
+                .map(t -> t.get("state")).findFirst().orElse(null);
+    }
+
     // Use the transport API directly so file relay can be tested before the file UI is available.
     private static void fileLossWhileChatting(StreamCollabServer server, TlsControlChannelFactory connector) throws Exception {
         var endpoint = new ServerEndpoint("localhost",server.controlPort());

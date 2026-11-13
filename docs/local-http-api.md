@@ -1,13 +1,11 @@
 # Local HTTP API
 
-Owners: Members 3/5; file adapter: Member 4. Implemented contract verified against
-Stage-5 bridge plus the Stage-6 agent integration. Examples describe current
-code; file proposals remain separate and require Member 4 agreement. See
+Owners: Members 3/5. The live Agent uses Member 4's file service. See
 [real agent/provider handoff](member3-stage6-client-agent.md).
 
 ## Java mock available now
 
-Requires JDK 21; no Maven or external dependencies:
+Requires JDK 21 and Maven:
 
 ```sh
 bash scripts/run-mock-agent.sh
@@ -23,8 +21,8 @@ A separate frontend dev origin is not supported.
 
 The supplied Member 5 UI is now packaged in that directory. The default mode
 uses this Java bridge for login/chat/state/events; `/#preview=1` explicitly
-selects the separate original in-memory preview. File controls are disabled in
-agent mode. A real provider can supply authenticated presence; the development
+selects the separate original in-memory preview. File controls are enabled
+for an online live Agent session. A real provider can supply authenticated presence; the development
 mock has no presence. Direct sends also accept an entered user ID.
 See [UI review and verification](member5-ui-api-review.md).
 
@@ -37,9 +35,9 @@ use this fixture as the real Client Agent or claim its results as E2E evidence.
 
 ## Common rules
 
-Base: `http://127.0.0.1:<port>`. All APIs, including login and future download,
+Base: `http://127.0.0.1:<port>`. All APIs, including login and download,
 require `X-Agent-Token`. This local token is separate from account credentials.
-Success is `{"data":...}`; errors are
+JSON success is `{"data":...}`; errors are
 `{"error":{"code":"...","message":"...","retryable":false}}`.
 Command POSTs use exactly `Content-Type: application/json`, UTF-8, and object
 bodies with only documented keys. Currently `application/json; charset=utf-8`
@@ -52,9 +50,10 @@ is rejected (415). IDs and cursors are opaque strings.
 | GET | `/api/state` | 200 snapshot + cursor |
 | POST | `/api/messages` | 202 admission + message ID |
 | GET | `/api/events?after=<cursor>` | 200 bounded long poll |
-| POST | `/api/uploads`, `/api/transfers` | 501 FILE_SERVICE_NOT_READY |
-| POST | `/api/transfers/{id}/accept`, `/reject`, `/cancel` | 501 FILE_SERVICE_NOT_READY |
-| GET | `/api/transfers/{id}/download` | 501 FILE_SERVICE_NOT_READY |
+| POST | `/api/uploads` | 200 staged upload ID |
+| POST | `/api/transfers` | 202 transfer ID |
+| POST | `/api/transfers/{id}/accept`, `/reject`, `/cancel` | 200 transfer ID and state |
+| GET | `/api/transfers/{id}/download` | 200 attachment bytes after verification |
 
 File route IDs match `[A-Za-z0-9_-]{1,128}`. Unknown route/method combinations
 return 404; methods other than GET/POST fail parsing with 400. HTTP 202 never
@@ -124,9 +123,9 @@ an assumed second HTTP response. The mock does not test invalid accounts.
 ```
 
 Pending chat becomes FAILED/SESSION_EXPIRED; dedup is cleared; no auto-replay.
-Recent chat remains in snapshots. Local token remains valid. File cleanup is
-not implemented because the file adapter is absent. No passwords or UDP keys
-appear in responses or events.
+Recent chat remains in snapshots. The local token remains valid. Active transfers
+become FAILED/SESSION_EXPIRED and completed downloads become unavailable. The
+agent cleans its session storage and clears transfer history on the next login.
 
 Logout/session loss retain bounded failed/history records for the same account.
 When a different authenticated user logs in, history is cleared and the browser
@@ -154,6 +153,7 @@ journal/cursor is reset before ONLINE. A resync is required for an old cursor.
       {"message_id":"msg-local","target":{"kind":"DIRECT","user_id":"user-b"},"text":"Hi","status":"FAILED","error_code":"SESSION_EXPIRED"}
     ],
     "transfers": [],
+    "file_service_ready": true,
     "cursor": "a7a6a7ca-ccec-4ec7-84a1-c745ae4fa190:12"
   }
 }
@@ -165,7 +165,7 @@ RECONNECTING, FAILED. `agent_mode` is live or mock; `session_provider_ready`
 is false when the real session provider is absent. Presence starts unavailable
 with null revision and an empty online_users array. Only trusted presence
 updates set it available. There is no nested session or messages field.
-`transfers: []` is an unimplemented placeholder.
+`file_service_ready` gates file controls. `transfers` contains the current or just-ended session snapshots.
 Outbound error_code is omitted if absent. At most 100 incoming and 256 outgoing
 records are retained. Replace the UI model on snapshot refresh.
 
@@ -270,91 +270,69 @@ on code, not message. Retryable indicates possible recovery, not blind replay.
 | 503 | SESSION_PROVIDER_NOT_READY | false | Install/configure Member 2 session provider and restart |
 | 500 | LOCAL_ERROR | false | Surface local agent error |
 
-Parsing precedes auth/routing: e.g. upload >16 KiB gets 413 before 501. Early
-EOF/read timeout may close connection without JSON; handle network failures.
+Header framing and size validation precede routing. Binary uploads are
+authenticated before the agent reads their bodies. A socket read timeout returns 408.
 HTTP/1.1, strict CRLF, one request/connection, response Connection: close and
 byte-accurate Content-Length. POST requires a single decimal Content-Length
 (no leading zeros except 0); GET bodies rejected. No Transfer-Encoding,
 Expect, Content-Encoding, Upgrade, duplicate headers, multipart or keep-alive.
-Body ≤16 KiB; headers ≤8 KiB; line <2 KiB; target ≤1024 characters; JSON nesting
+JSON body ≤16 KiB; binary upload ≤100 MiB; headers ≤8 KiB; line <2 KiB; target ≤1024 characters; JSON nesting
 ≤10, duplicate keys/malformed UTF-8 rejected. Socket read timeout 3 seconds per
 blocking read. 16 concurrent connections total including polls/static; excess
 gets 429. No per-client long-poll quota. Static assets ≤1 MiB, restricted names,
 only .html/.js/.css/.png/.ico/.woff2 under classpath ui/.
 
-## File proposal — not frozen or implemented
+## File transfer
 
-Every recognized file endpoint currently returns this exact HTTP 501 after
-framing/auth validation:
+The development mock returns 501 FILE_SERVICE_NOT_READY on file routes. The live
+agent requires an online session and returns 401 SESSION_EXPIRED otherwise.
 
-```json
-{"error":{"code":"FILE_SERVICE_NOT_READY","message":"file service not ready","retryable":false}}
-```
+POST `/api/uploads` streams raw bytes with `Content-Type: application/octet-stream`,
+Content-Length and X-Agent-Token. The browser supplies length via File/Blob.
+Response: `{"data":{"upload_id":"upload-001"}}`. The agent stages up to five
+uploads per session, each at most 100 MiB. Unused uploads expire after ten
+minutes. Upload requests have a two-minute total read budget and the standard
+three-second idle read timeout. File requests share six concurrent slots.
 
-Proposed upload: POST `/api/uploads`, Content-Type application/octet-stream,
-Content-Length matching raw file bytes, X-Agent-Token required; no multipart,
-Base64 or browser filesystem path. Browser supplies length via File/Blob body.
-Proposed 200 after local staging: `{"data":{"upload_id":"upload-001"}}`.
-Current JSON body reader cannot stage real files. Member 4 must define quotas,
-upload/idle timeout, size limit, staging lifetime and cleanup before activation.
-
-Proposed POST `/api/transfers` command and 202 response:
+POST `/api/transfers` uses JSON:
 
 ```json
 {"request_id":"file-req-001","upload_id":"upload-001","recipient_id":"user-b","filename":"notes.txt"}
 ```
 
-```json
-{"data":{"transfer_id":"transfer-001"}}
-```
+HTTP 202 returns `{"data":{"transfer_id":"transfer-001"}}`. The agent derives size
+and SHA-256 from staged bytes and uses the filename as metadata. An identical
+request ID and payload return the same result within the session. An ID reused
+with different data returns 409 INVALID_STATE. The command cache holds up to
+500 offers. Backpressure can be retried with the same command.
 
-Agent derives size/hash from staged bytes, never trusts filename as a path.
-Proposed accept/reject/cancel body `{}` and 200:
+POST `/api/transfers/{id}/accept`, `/reject` and `/cancel` use JSON `{}`. HTTP 200
+returns the transfer ID and its current state. Unknown IDs return 404
+UNKNOWN_TRANSFER. Download before verification or from the sender returns 409
+NOT_READY. Completed transfers cannot be cancelled.
 
-```json
-{"data":{"transfer_id":"transfer-001","state":"ACCEPTED"}}
-```
-
-Reject/cancel return REJECTED/CANCELLED. Proposal: same terminal action is
-idempotent; incompatible terminal action gets 409 INVALID_STATE; unknown ID
-gets 404 NOT_FOUND. COMPLETED cannot be cancelled. Accept uses a configured
-safe agent directory, never a browser-supplied path. File command dedup window
-still needs Member 4 agreement; chat dedup rules do not automatically apply.
-
-Proposed transfer snapshot / FILE_OFFERED event data (zero-byte file example):
+`/api/state` and the FILE_OFFERED, TRANSFER_PROGRESS and
+TRANSFER_STATE_CHANGED events use the same full snapshot shape:
 
 ```json
 {"transfer_id":"transfer-001","direction":"RECEIVE","sender_id":"user-a","recipient_id":"user-b","filename":"empty.txt","state":"OFFERED","total_bytes":0,"transferred_bytes":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","download_available":false}
 ```
 
-Proposed TRANSFER_PROGRESS data for a separate 1024-byte transfer:
+Snapshots include `error_code` when applicable. States are OFFERED, ACCEPTED,
+TRANSFERRING, VERIFYING, COMPLETED, FAILED, CANCELLED and REJECTED. Sender
+progress counts unique bytes acknowledged by the server. Receiver progress
+counts unique bytes written locally. The receiver must verify SHA-256 before
+the download becomes available.
 
-```json
-{"transfer_id":"transfer-002","direction":"RECEIVE","total_bytes":1024,"transferred_bytes":512}
-```
-
-Proposed TRANSFER_STATE_CHANGED failure data:
-
-```json
-{"transfer_id":"transfer-002","state":"FAILED","error_code":"CHECKSUM_MISMATCH","download_available":false}
-```
-
-States follow protocol.md: OFFERED, ACCEPTED, TRANSFERRING, VERIFYING, COMPLETED,
-FAILED, CANCELLED, REJECTED. Sender progress = unique bytes acknowledged by
-server; receiver = unique bytes written locally. 100% bytes/FILE_FINISH is not
-verified completion. Download available only for verified received COMPLETED.
-
-Proposed download: same-origin fetch `/api/transfers/{id}/download` with token
-header, check HTTP status, read Blob, create temporary object URL and download
-anchor, then revoke object URL after use. Normal navigation cannot add token
-header; never put token in query strings. Success serves raw bytes with a safe
-agent-generated Content-Disposition filename, not JSON. Current adapter has
-no binary download implementation and returns 501.
+GET `/api/transfers/{id}/download` streams bytes with Content-Disposition and
+Content-Length. Use same-origin fetch with the token header and save the Blob
+using a temporary object URL. Verified receive files belong to the active
+session and are removed when it ends. The agent stores staged and received
+bytes under `~/.streamcollab/file-sessions`.
 
 Implemented PRESENCE_CHANGED data:
 `{"revision":1,"available":true,"users":[{"user_id":"user-b","display_name":"User B","status":"ONLINE"}]}`.
 Session loss emits available false with an empty list; see Stage-6 handoff.
 Proposed generic ERROR data:
 `{"code":"REMOTE_FAILED","message":"Remote operation failed.","retryable":false}`.
-The generic ERROR event is not emitted today. File schemas and limits still
-require Member 4 agreement and executable file-service tests.
+The generic ERROR event is not emitted today.

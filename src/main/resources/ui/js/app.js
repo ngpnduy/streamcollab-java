@@ -24,7 +24,8 @@ async function whileBusy(button, task) {
     alert.focus();
   } finally {
     busyButtons.delete(button);
-    button.disabled = button === byId('chat').querySelector('button') && uiState.connection !== 'ONLINE';
+    button.disabled = button === byId('chat').querySelector('button') && uiState.connection !== 'ONLINE'
+      || api.mode === 'agent' && button.closest('#file-form') && !uiState.fileServiceReady;
   }
 }
 
@@ -85,8 +86,11 @@ function transferButton(label, task) {
   return button;
 }
 
-function downloadSample(transfer) {
-  const url = URL.createObjectURL(new Blob(['StreamCollab preview file\n'], { type: 'text/plain' }));
+async function downloadTransfer(transfer) {
+  const blob = api.mode === 'preview'
+    ? new Blob(['StreamCollab preview file\n'], { type: 'text/plain' })
+    : await api.download(transfer);
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = transfer.name;
@@ -104,17 +108,19 @@ function renderTransfers() {
     card.append(element('strong', transfer.name), element('small', detail), progress);
 
     const actions = element('div', '', 'transfer-actions');
-    if (transfer.state === 'OFFERED') {
+    if (transfer.state === 'OFFERED' && (transfer.direction === 'RECEIVE' || api.mode === 'preview')) {
       actions.append(
         transferButton(transfer.direction === 'SEND' ? 'Preview acceptance' : 'Accept', () => api.accept(transfer))
       );
       if (transfer.direction === 'RECEIVE') actions.append(transferButton('Decline', () => api.reject(transfer)));
     }
-    if (['OFFERED', 'TRANSFERRING', 'VERIFYING'].includes(transfer.state)) {
+    if (['OFFERED', 'ACCEPTED', 'TRANSFERRING', 'VERIFYING'].includes(transfer.state)) {
       actions.append(transferButton('Cancel', () => api.cancel(transfer)));
     }
-    if (transfer.state === 'COMPLETED' && transfer.direction === 'RECEIVE') {
-      actions.append(transferButton('Download sample', () => downloadSample(transfer)));
+    if (transfer.state === 'COMPLETED' && transfer.direction === 'RECEIVE'
+        && (api.mode === 'preview' || transfer.downloadAvailable)) {
+      actions.append(transferButton(api.mode === 'preview' ? 'Download sample' : 'Download',
+        () => downloadTransfer(transfer)));
     }
     card.append(actions);
     return card;
@@ -131,13 +137,22 @@ function render() {
   if (api.mode === 'agent') byId('mode-note').textContent = uiState.simulated
     ? 'Development mock: login and chat receipts are simulated.'
     : uiState.sessionProviderReady === false ? 'Server login is not configured for this agent yet.'
-    : 'Chat uses the configured Java session. File sharing is not available yet.';
+    : 'Chat and file sharing use the configured Java session.';
   byId('connection').classList.toggle('online', uiState.connection === 'ONLINE');
   byId('connection').lastChild.textContent = ` ${presentation.connectionLabel(uiState.connection)}`;
   byId('login-panel').hidden = Boolean(uiState.user);
-  byId('workspace').hidden = !uiState.user;
+  const showInterrupted = api.mode === 'agent' && uiState.connection === 'RECONNECTING'
+    && uiState.transfers.length > 0;
+  byId('workspace').hidden = !uiState.user && !showInterrupted;
   const sendButton = byId('chat').querySelector('button');
   sendButton.disabled = uiState.connection !== 'ONLINE' || busyButtons.has(sendButton);
+  if (api.mode === 'agent') {
+    for (const input of byId('file-form').querySelectorAll('input, button'))
+      input.disabled = !uiState.fileServiceReady || busyButtons.has(input);
+    document.querySelector('.files-panel .helper').textContent = uiState.fileServiceReady
+      ? 'Select a direct recipient before sharing a file.'
+      : 'File sharing is available when connected through the live agent.';
+  }
   renderPeople();
   renderRecipientPicker();
   renderMessages();
@@ -193,8 +208,6 @@ if (api.mode === 'preview') {
 } else {
   byId('incoming').hidden = true;
   byId('reconnect').textContent = 'Refresh agent state';
-  for (const input of byId('file-form').querySelectorAll('input, button')) input.disabled = true;
-  document.querySelector('.files-panel .helper').textContent = 'File sharing is not available yet. You can still send messages.';
 }
 render();
 api.start().catch(error => { byId('error').textContent = error.message; });
