@@ -51,18 +51,9 @@ class SessionStorageConcurrencyTest {
         Path ready = root.resolve("child-ready");
         Path release = root.resolve("child-release");
         Path storageRoot = root.resolve("storage");
-        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        String classpath = Path.of(SessionStorage.class.getProtectionDomain().getCodeSource().getLocation().toURI())
-                + File.pathSeparator
-                + Path.of(SessionStorageProcessProbe.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        Path log = root.resolve("child.log");
-        Process child = new ProcessBuilder(java, "-cp", classpath, SessionStorageProcessProbe.class.getName(),
-                storageRoot.toString(), ready.toString(), release.toString())
-                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        Process child = startProbe(storageRoot, ready, release, "session");
         try {
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (!Files.exists(ready) && child.isAlive() && System.nanoTime() < deadline) Thread.sleep(10);
-            assertTrue(Files.exists(ready), () -> "Child failed before ready; log: " + log);
+            awaitReady(ready, child);
             Path childDirectory = Path.of(Files.readString(ready));
             try (var other = new SessionStorage(storageRoot)) {
                 assertEquals("child-owned", Files.readString(childDirectory.resolve("payload")));
@@ -71,12 +62,56 @@ class SessionStorageConcurrencyTest {
             child.destroyForcibly();
             assertTrue(child.waitFor(5, TimeUnit.SECONDS));
             try (var recovered = new SessionStorage(storageRoot)) {
-                assertFalse(Files.exists(childDirectory));
+                assertFalse(Files.exists(childDirectory), () -> "Abandoned directory still exists: " + childDirectory);
                 assertTrue(Files.isDirectory(recovered.directory));
             }
         } finally {
             if (child.isAlive()) child.destroyForcibly();
             child.waitFor(5, TimeUnit.SECONDS);
         }
+    }
+
+    @Test @Timeout(30)
+    void retriesWhenAnExitedOwnersMarkerRemainsLockedBriefly() throws Exception {
+        Path storageRoot = Files.createDirectory(root.resolve("storage"));
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        var exited = new ProcessBuilder(java, "-version").redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        assertTrue(exited.waitFor(5, TimeUnit.SECONDS));
+        Path abandoned = Files.createDirectory(storageRoot.resolve("file-session-p" + exited.pid() + "-regression"));
+        Files.createFile(abandoned.resolve(".member4-owner"));
+        Path ready = root.resolve("ready");
+        Path release = root.resolve("release");
+        // A second JVM holds the dead owner's marker to model a delayed OS unlock,
+        // including on hosts that normally release it immediately at process exit.
+        Process holder = startProbe(abandoned, ready, release, "hold-marker");
+        try {
+            awaitReady(ready, holder);
+            Files.createFile(release);
+            try (var recovered = new SessionStorage(storageRoot)) {
+                assertFalse(Files.exists(abandoned), "One recovery scan must retry a transient owner lock");
+                assertTrue(Files.isDirectory(recovered.directory));
+            }
+        } finally {
+            holder.destroyForcibly();
+            holder.waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
+    private void awaitReady(Path ready, Process child) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!Files.exists(ready) && child.isAlive() && System.nanoTime() < deadline) Thread.sleep(10);
+        assertTrue(Files.exists(ready), () -> "Child failed before ready; log: " + root.resolve("child.log"));
+    }
+
+    private Process startProbe(Path location, Path ready, Path release, String mode) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String classpath = Path.of(SessionStorage.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                + File.pathSeparator
+                + Path.of(SessionStorageProcessProbe.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path log = root.resolve("child.log");
+        return new ProcessBuilder(java, "-cp", classpath, SessionStorageProcessProbe.class.getName(),
+                location.toString(), ready.toString(), release.toString(), mode)
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
     }
 }
