@@ -42,6 +42,10 @@ A persistent `.member4-root.lock` coordinates publication, abandoned-directory r
 and close across processes; striped JVM monitors prevent overlapping root locks between
 threads. Never delete that guard while any agent can use the root. A marker is only
 published while holding the guard, and its owner lock is acquired before releasing it.
+New directory names include the owner PID. When an exited owner's marker is still
+locked, startup retries within a two-second budget shared by the scan. Cleanup
+requires acquiring the marker lock, including for legacy directory names. A marker
+that stays busy is eligible for another scan at the next startup.
 Unmarked directories are untouched. No resume is supported.
 
 Terminal states are immutable. A cancellation after completion cannot delete a
