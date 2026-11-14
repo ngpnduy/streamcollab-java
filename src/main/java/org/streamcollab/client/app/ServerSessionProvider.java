@@ -102,15 +102,33 @@ public final class ServerSessionProvider implements ClientSessionProvider {
         var login = (Login)identity;
         if (!login.used.compareAndSet(false, true)) throw new ConnectionFailure("FRESH_LOGIN_REQUIRED");
         var remote = new InetSocketAddress(endpoint.host(), login.port);
-        var socket = new DatagramSocket();
+        DatagramSocket socket = null;
         try {
-            socket.connect(remote);
+            socket = connectUdp(remote);
             verify(socket, login);
             socket.setSoTimeout(0);
             return SecureUdpBinding.fromVerifiedEndpoint("server", socket, remote, login.wireId, login.session,
                     login.material, PeerRole.CLIENT, controllers.apply(login.session), sockets);
-        } catch (Exception failure) { socket.close(); throw failure; }
+        } catch (Exception failure) { if (socket != null) socket.close(); throw failure; }
         finally { login.clearSecrets(); }
+    }
+
+    private static DatagramSocket connectUdp(InetSocketAddress remote) throws SocketException {
+        for (int attempt = 1; ; attempt++) {
+            var socket = new DatagramSocket();
+            try {
+                socket.connect(remote);
+                return socket;
+            } catch (BindException collision) {
+                // Concurrent connects can collide on an ephemeral port. Retry with a fresh socket
+                // before sending the authenticated bind or consuming any session key material.
+                socket.close();
+                if (attempt == 3) throw collision;
+            } catch (SocketException | RuntimeException failure) {
+                socket.close();
+                throw failure;
+            }
+        }
     }
 
     private static void verify(DatagramSocket socket, Login login) throws Exception {
