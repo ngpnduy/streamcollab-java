@@ -21,3 +21,4 @@ config/certs/*
 *.jks
 *.key
 .env
+dist/
