@@ -20,13 +20,14 @@ window.api = (() => {
   const labels = {PENDING: 'Sending…', ACCEPTED_BY_SERVER: 'Accepted by server',
     DELIVERED_TO_RECIPIENT: 'Delivered', FAILED: 'Failed'};
 
-  async function request(path, body, signal) {
+  async function request(path, body, signal, binary = false, download = false) {
     if (!token) throw new Error('Open the private launch URL printed by the Java agent.');
     const response = await fetch(path, {
       method: body === undefined ? 'GET' : 'POST', credentials: 'omit', signal,
-      headers: {'X-Agent-Token': token, ...(body === undefined ? {} : {'Content-Type': 'application/json'})},
-      ...(body === undefined ? {} : {body: JSON.stringify(body)})
+      headers: {'X-Agent-Token': token, ...(body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'})},
+      ...(body === undefined ? {} : {body: binary ? body : JSON.stringify(body)})
     });
+    if (download && response.ok) return response.blob();
     const result = await response.json();
     if (!response.ok) {
       const error = new Error(`${result.error?.code || response.status}: ${result.error?.message || 'Agent request failed'}`);
@@ -44,6 +45,11 @@ window.api = (() => {
     sender: message.sender_id, status: message.target ? 'Received' : 'Received · channel unavailable'});
   const people = (users, currentUser) => (users || []).filter(user => user.user_id !== currentUser)
     .map(user => ({id: user.user_id, name: user.display_name, status: user.status}));
+  const transferView = t => ({
+    id: t.transfer_id, name: t.filename, direction: t.direction, state: t.state,
+    progress: t.total_bytes ? Math.floor(100 * t.transferred_bytes / t.total_bytes) : t.state === 'COMPLETED' ? 100 : 0,
+    downloadAvailable: t.download_available === true, errorCode: t.error_code, live: true
+  });
   function connectionProblem(state, reason) {
     if (state === 'FAILED') document.getElementById('error').textContent = `Connection failed: ${reason || 'login failed'}. Check settings and sign in again.`;
     if (state === 'RECONNECTING') document.getElementById('error').textContent = 'Connection lost. Sign in again to create a new session.';
@@ -62,11 +68,18 @@ window.api = (() => {
       if (!messages.some(item => item.id === message.id)) messages.push(message);
     }
     updateState({connection: state.connection_state, user: state.current_user_id,
-      users: people(state.online_users, state.current_user_id), messages, transfers: state.transfers,
+      users: people(state.online_users, state.current_user_id), messages, transfers: (state.transfers || []).map(transferView),
+      fileServiceReady: state.file_service_ready === true,
       presenceAvailable: state.presence_available === true, simulated: state.agent_mode === 'mock',
       sessionProviderReady: state.session_provider_ready !== false});
   }
   function apply(event) {
+    if (['FILE_OFFERED', 'TRANSFER_PROGRESS', 'TRANSFER_STATE_CHANGED'].includes(event.type)) {
+      const transfer = transferView(event.data);
+      const index = uiState.transfers.findIndex(item => item.id === transfer.id);
+      if (index === -1) uiState.transfers.push(transfer);
+      else uiState.transfers[index] = transfer;
+    }
     if (event.type === 'PRESENCE_CHANGED') updateState({users: people(event.data.users, uiState.user),
       presenceAvailable: event.data.available === true});
     if (event.type === 'CONNECTION_CHANGED') {
@@ -146,8 +159,18 @@ window.api = (() => {
         throw error;
       }
     },
-    transfers: unavailable, incoming: unavailable, accept: unavailable,
-    reject: unavailable, cancel: unavailable,
+    async transfers(file, recipient) {
+      if (!uiState.fileServiceReady) return unavailable();
+      if (!file || !recipient) throw new Error('Choose a file and a direct recipient.');
+      const uploaded = await request('/api/uploads', file, undefined, true);
+      await request('/api/transfers', {request_id: crypto.randomUUID(), upload_id: uploaded.upload_id,
+        recipient_id: recipient, filename: file.name});
+    },
+    incoming: unavailable,
+    accept: transfer => request('/api/transfers/' + transfer.id + '/accept', {}),
+    reject: transfer => request('/api/transfers/' + transfer.id + '/reject', {}),
+    cancel: transfer => request('/api/transfers/' + transfer.id + '/cancel', {}),
+    download: transfer => request('/api/transfers/' + transfer.id + '/download', undefined, controller?.signal, false, true),
     reconnect() { return start(); }
   };
 })();

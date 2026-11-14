@@ -173,12 +173,12 @@ presence_revision (null if unavailable), online_users. UI excludes its own user
 from the picker and can still enter a user ID. Legacy fixture deliveries without
 target stay in aggregate activity with an unavailable-channel label.
 
-## Member 4 dependency and verification
+## File integration and verification
 
-No file service exists in the supplied snapshot. Upload/download/transfer remain
-501; do not accept arbitrary local paths or return generated files as real data.
-The file section in local-http-api.md remains a proposal until the service,
-staging/quota/cleanup and final verification contract exist.
+The live Agent creates a Member 4 file service for each login. See the
+[HTTP file contract](local-http-api.md#file-transfer) for upload, download and
+transfer events. Run `mvn -Dtest=ServerEncryptedChatTest test` to verify the
+HTTP file flow through two agents and the production server on loopback.
 
 Run `bash scripts/test-member3-stage6.sh`. The test-only server generates fresh
 keys over verified TLS, supplies test endpoints, relays messages and checks

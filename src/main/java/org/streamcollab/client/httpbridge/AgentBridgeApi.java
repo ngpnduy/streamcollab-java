@@ -2,6 +2,7 @@ package org.streamcollab.client.httpbridge;
 
 import org.streamcollab.client.chat.*;
 import org.streamcollab.client.connection.*;
+import org.streamcollab.client.files.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -23,6 +24,8 @@ public final class AgentBridgeApi {
         CompletionStage<?> login(ServerEndpoint endpoint, LoginCredentials credentials);
         void logout();
         default String currentUserId() { return null; }
+        default AgentFiles files() { return null; }
+        default boolean fileServiceSupported() { return false; }
         default String mode() { return "live"; }
         default boolean sessionProviderReady() { return true; }
     }
@@ -32,6 +35,7 @@ public final class AgentBridgeApi {
     private final AgentEventJournal journal;
     private final Object lock=new Object();
     private String chatCursor;
+    private final Map<String, TransferSnapshot> transfers = new LinkedHashMap<>();
     private long presenceRevision = -1;
     private List<Map<String,Object>> onlineUsers = List.of();
     private String historyOwner;
@@ -45,6 +49,10 @@ public final class AgentBridgeApi {
                 chat.clearHistory();
                 chatCursor = chat.snapshot().cursor();
                 journal.reset(); // invalidate any browser page containing the previous account
+            }
+            if (!transfers.isEmpty()) {
+                transfers.clear();
+                journal.reset();
             }
             historyOwner = userId;
         }
@@ -96,6 +104,16 @@ public final class AgentBridgeApi {
     }
     public void onSessionLost() {
         synchronized(lock) {
+            syncFiles();
+            for (var transfer : List.copyOf(transfers.values())) {
+                if (!transfer.state().terminal() || transfer.downloadAvailable()) {
+                    boolean terminal = transfer.state().terminal();
+                    publishTransfer(new TransferSnapshot(transfer.transferId(), transfer.direction(), transfer.senderId(),
+                            transfer.recipientId(), transfer.filename(), transfer.totalBytes(), transfer.transferredBytes(),
+                            transfer.sha256(), terminal ? transfer.state() : TransferSnapshot.State.FAILED,
+                            terminal ? transfer.errorCode() : "SESSION_EXPIRED", false));
+                }
+            }
             chat.onSessionEnded(); syncChat();
             presenceRevision = -1; onlineUsers = List.of();
             journal.append("PRESENCE_CHANGED", Instant.now(), Map.of("revision", 0,
@@ -210,8 +228,50 @@ public final class AgentBridgeApi {
             return new Reply(202,Map.of("message_id",mid));
         }
     }
+    AgentFiles requireFiles() {
+        synchronized (lock) {
+            if (!gateway.fileServiceSupported()) throw new ApiProblem(501, "FILE_SERVICE_NOT_READY", false);
+            var files = gateway.files();
+            if (files == null || gateway.state() != ConnectionState.ONLINE)
+                throw new ApiProblem(401, "SESSION_EXPIRED", false);
+            return files;
+        }
+    }
+
+    private void syncFiles() {
+        var files = gateway.files();
+        if (files != null) files.drainEvents().forEach(this::publishTransfer);
+    }
+
+    private void publishTransfer(TransferSnapshot transfer) {
+        var previous = transfers.put(transfer.transferId(), transfer);
+        if (transfer.equals(previous)) return;
+        String type = previous == null && transfer.direction() == TransferSnapshot.Direction.RECEIVE
+                && transfer.state() == TransferSnapshot.State.OFFERED ? "FILE_OFFERED"
+                : previous != null && previous.state() == transfer.state() && !transfer.state().terminal()
+                ? "TRANSFER_PROGRESS" : "TRANSFER_STATE_CHANGED";
+        journal.append(type, Instant.now(), fileView(transfer));
+    }
+
+    private static Map<String,Object> fileView(TransferSnapshot t) {
+        Map<String,Object> data = new LinkedHashMap<>();
+        data.put("transfer_id", t.transferId());
+        data.put("direction", t.direction().name());
+        data.put("sender_id", t.senderId());
+        data.put("recipient_id", t.recipientId());
+        data.put("filename", t.filename());
+        data.put("state", t.state().name());
+        data.put("total_bytes", t.totalBytes());
+        data.put("transferred_bytes", t.transferredBytes());
+        if (t.sha256() != null) data.put("sha256", t.sha256());
+        if (t.errorCode() != null) data.put("error_code", t.errorCode());
+        data.put("download_available", t.downloadAvailable());
+        return data;
+    }
+
     public Reply state() {
         synchronized(lock) {
+            syncFiles();
             syncChat(); // before reading snapshot; prevents gaps at browser's event cursor
             ChatSnapshot snapshot=chat.snapshot();
             List<Object> received=new ArrayList<>();
@@ -229,7 +289,8 @@ public final class AgentBridgeApi {
             view.put("online_users", onlineUsers);
             view.put("recent_received",received);
             view.put("recent_outbound",outbound);
-            view.put("transfers",List.of()); // Member 4 file adapter not wired yet.
+            view.put("transfers", transfers.values().stream().map(AgentBridgeApi::fileView).toList());
+            view.put("file_service_ready", gateway.files() != null && gateway.state() == ConnectionState.ONLINE);
             view.put("cursor",journal.cursor());
             return new Reply(200,view);
         }
@@ -239,6 +300,7 @@ public final class AgentBridgeApi {
         while(true) {
             synchronized(lock) {
                 syncChat();
+                syncFiles();
                 AgentEventJournal.Page page=journal.page(after,128);
                 if (!page.events().isEmpty() || System.nanoTime()>=deadline) {
                     List<Object> data=new ArrayList<>();

@@ -9,7 +9,7 @@ A five-person Computer Networks assignment: a Java client-server collaboration a
 | Server: TLS handshake, login, sessions, presence, chat routing, file relay | Member 2 | Implemented, JUnit unit + 20-client integration tests ([docs/server.md](docs/server.md)) |
 | Reliable UDP transport, protocol codec | Member 1 | Implemented, including the encrypted server UDP adapter and transport checks |
 | TLS connection supervisor, UDP security, chat service, local HTTP bridge | Member 3 | Integrated with team-server TLS login and authenticated UDP binding |
-| File transfer service, congestion control | Member 4 | Standalone modules and relay compatibility tests; agent/HTTP and production controller integration pending ([handoff](docs/member4-handoff.md)) |
+| File transfer service, congestion control | Member 4 | Integrated file service and per-session AIMD; browser verification pending ([handoff](docs/member4-handoff.md)) |
 | Browser UI, mock agent, validation contract | Member 5 | Implemented against the mock agent |
 
 The example server configuration enables encrypted UDP. The TLS control channel issues credentials for the agent to bind its UDP socket. See [the binding protocol](docs/server.md).
@@ -17,7 +17,7 @@ The example server configuration enables encrypted UDP. The TLS control channel 
 ## Run and verify
 
 ```sh
-bash scripts/run-mock-agent.sh      # JDK 21; simulated login/chat receipts
+bash scripts/run-mock-agent.sh      # JDK 21 + Maven; simulated login/chat receipts
 bash scripts/run-agent.sh           # JDK 21 + Maven; real orchestration, no fake login
 bash scripts/test-member3-stage6.sh # TLS/encrypted UDP integration with TEST-only server
 bash scripts/check-member1.sh       # protocol and transport checks
@@ -136,6 +136,11 @@ Start the server using the preceding setup, then run the following command in a 
 ```sh
 JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=config/certs/client-truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit" bash scripts/run-agent.sh
 ```
+
+To try file sharing, open the two private launch URLs and sign in as Alice
+(`alice`) and Bob (`bob`). Alice selects Bob in **Send to**, chooses a file
+and clicks **Share file**. Bob clicks **Accept** and downloads the file after
+the integrity check. Compare the source and downloaded SHA-256 hashes.
 
 ## Repository hygiene
 

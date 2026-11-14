@@ -3,6 +3,8 @@ package org.streamcollab.client.app;
 import org.streamcollab.client.chat.*;
 import org.streamcollab.client.connection.*;
 import org.streamcollab.client.httpbridge.*;
+import org.streamcollab.client.files.AgentFiles;
+import java.nio.file.Path;
 import javax.net.ssl.SSLContext;
 import java.time.*;
 import java.util.Objects;
@@ -43,9 +45,23 @@ public final class ClientAgent implements AutoCloseable {
         volatile ClientSessionProvider.Identity identity;
         volatile AgentDispatcher dispatcher;
         volatile boolean active;
+        volatile AgentFiles files;
+        void retireFiles() {
+            var service = files;
+            files = null;
+            if (service == null) return;
+            service.retire();
+            Thread.ofVirtual().name("agent-file-cleanup").start(() -> {
+                try { service.close(); }
+                catch (RuntimeException failure) {
+                    System.getLogger(ClientAgent.class.getName()).log(System.Logger.Level.WARNING, "File session cleanup failed");
+                }
+            });
+        }
         void close() {
             active = false;
             if (dispatcher != null) dispatcher.close();
+            retireFiles();
             if (supervisor != null) supervisor.close();
         }
     }
@@ -69,6 +85,11 @@ public final class ClientAgent implements AutoCloseable {
             var context = current;
             return context != null && context.identity != null && state() == ConnectionState.ONLINE ? context.identity.userId() : null;
         }
+        @Override public AgentFiles files() {
+            var context = current;
+            return context != null && context.active ? context.files : null;
+        }
+        @Override public boolean fileServiceSupported() { return provider != null; }
         @Override public boolean sessionProviderReady() { return provider != null; }
         @Override public CompletionStage<?> login(ServerEndpoint endpoint, LoginCredentials credentials) {
             // Invoked under the API boundary; each login/reconnect owns a fresh supervisor and keys.
@@ -89,17 +110,24 @@ public final class ClientAgent implements AutoCloseable {
                 return identity;
             }, (channel, identity) -> {
                 var binding = Objects.requireNonNull(provider.bind(endpoint, channel, (ClientSessionProvider.Identity) identity));
+                AgentFiles files;
+                try {
+                    files = new AgentFiles(context.identity.userId(),
+                            Path.of(System.getProperty("user.home"), ".streamcollab", "file-sessions"),
+                            binding.transport(), binding.peerId());
+                } catch (Exception failure) { binding.close(); throw failure; }
                 AtomicBoolean registered = new AtomicBoolean();
                 try {
                     api.sessionUpdate(() -> current == context, () -> {
-                        context.dispatcher = new AgentDispatcher(binding, context.identity.userId(), api,
+                        context.dispatcher = new AgentDispatcher(binding, context.identity.userId(), api, files,
                             () -> current == context && context.active,
                             () -> lose(context), context.identity.heartbeatInterval(interval),
                             context.identity.sessionTimeout(timeout));
+                        context.files = files;
                         registered.set(true);
                     });
-                } catch (RuntimeException failure) { binding.close(); throw failure; }
-                if (!registered.get()) { binding.close(); throw new CancellationException(); }
+                } catch (RuntimeException failure) { binding.close(); files.close(); throw failure; }
+                if (!registered.get()) { binding.close(); files.close(); throw new CancellationException(); }
                 return binding;
             }, transition -> api.sessionUpdate(() -> current == context, () -> {
                 if (transition.current() == ConnectionState.ONLINE) activate(context);
@@ -117,8 +145,9 @@ public final class ClientAgent implements AutoCloseable {
         }
         private void lose(Context context) {
             api.sessionUpdate(() -> current == context && context.active, () -> {
-                context.active = false;
                 api.onSessionLost();
+                context.active = false;
+                context.retireFiles();
                 context.dispatcher.close();
                 context.supervisor.onSessionLost();
             });
@@ -126,8 +155,9 @@ public final class ClientAgent implements AutoCloseable {
         @Override public void logout() {
             var context = current;
             ConnectionState previous = state();
+            if (context != null) api.onSessionLost();
             current = null; // invalidate late auth/UDP/event completions before cleanup
-            if (context != null) { api.onSessionLost(); context.close(); }
+            if (context != null) context.close();
             if (previous != ConnectionState.DISCONNECTED) api.onConnectionTransition(new ConnectionTransition(
                 previous, ConnectionState.DISCONNECTED, Instant.now(), "LOGOUT"));
         }

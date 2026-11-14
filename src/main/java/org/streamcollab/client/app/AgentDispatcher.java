@@ -1,6 +1,8 @@
 package org.streamcollab.client.app;
 
 import org.streamcollab.client.chat.*;
+import org.streamcollab.client.files.*;
+import org.streamcollab.shared.transport.internal.UdpTranport;
 import org.streamcollab.client.httpbridge.AgentBridgeApi;
 import org.streamcollab.shared.models.*;
 import org.streamcollab.shared.models.MessageSchemas.*;
@@ -18,6 +20,7 @@ public final class AgentDispatcher implements AutoCloseable {
     private final ReliableTransport transport;
     private final String peer, user;
     private final AgentBridgeApi api;
+    private final AgentFiles files;
     private final BooleanSupplier current;
     private final Runnable sessionLost;
     private final Duration heartbeatInterval, heartbeatTimeout;
@@ -28,10 +31,10 @@ public final class AgentDispatcher implements AutoCloseable {
     private volatile long lastInbound = System.nanoTime();
     private volatile Thread reader;
 
-    public AgentDispatcher(ClientSessionProvider.Binding binding, String user, AgentBridgeApi api,
+    public AgentDispatcher(ClientSessionProvider.Binding binding, String user, AgentBridgeApi api, AgentFiles files,
             BooleanSupplier current, Runnable sessionLost, Duration interval, Duration timeout) {
         transport = Objects.requireNonNull(binding.transport()); peer = Objects.requireNonNull(binding.peerId());
-        this.user = Objects.requireNonNull(user); this.api = Objects.requireNonNull(api);
+        this.user = Objects.requireNonNull(user); this.api = Objects.requireNonNull(api); this.files = files;
         this.current = current; this.sessionLost = sessionLost;
         if (interval.toMillis() < 10 || timeout.compareTo(interval.multipliedBy(2)) < 0)
             throw new IllegalArgumentException("Invalid heartbeat bounds");
@@ -49,12 +52,11 @@ public final class AgentDispatcher implements AutoCloseable {
                     .toCompletableFuture().get(Math.max(1, startupDeadline - System.nanoTime()), TimeUnit.NANOSECONDS));
                 lastInbound = System.nanoTime();
                 timer.scheduleAtFixedRate(this::heartbeat, heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
-                while (!closed.get()) {
-                    var event = transport.receive().toCompletableFuture().get();
-                    if (event instanceof TransportEvent.PeerTimedOut timeout && peer.equals(timeout.peerId())) { fail(); return; }
-                    if (event instanceof TransportEvent.StreamClosed stream && peer.equals(stream.peerId()) &&
-                            (stream.streamId() == controlStream.getNow(-1) || stream.streamId() == chatStream.getNow(-1))) { fail(); return; }
-                    if (event instanceof TransportEvent.MessageReceived message && peer.equals(message.peerId())) dispatch(message);
+                if (transport instanceof UdpTranport udp) {
+                    udp.consumeStreams(this::consume).whenCompleteAsync((ok, error) -> fail());
+                } else {
+                    while (!closed.get()) consume(transport.receive().toCompletableFuture().get())
+                        .toCompletableFuture().join();
                 }
             } catch (Exception failure) {
                 controlStream.completeExceptionally(new IllegalStateException("SESSION_EXPIRED"));
@@ -62,6 +64,29 @@ public final class AgentDispatcher implements AutoCloseable {
                 fail();
             }
         });
+    }
+
+    private CompletionStage<Void> consume(TransportEvent event) {
+        if (closed.get() || !current.getAsBoolean()) return CompletableFuture.completedFuture(null);
+        // UdpTranport retains one receive credit per active stream until this future completes.
+        return CompletableFuture.runAsync(() -> {
+            if (closed.get() || !current.getAsBoolean()) return;
+            if (event instanceof TransportEvent.PeerTimedOut timeout && peer.equals(timeout.peerId())) fail();
+            if (event instanceof TransportEvent.StreamClosed stream && peer.equals(stream.peerId())) {
+                if (stream.streamId() == controlStream.getNow(-1) || stream.streamId() == chatStream.getNow(-1)) fail();
+                else files.streamClosed(stream.streamId());
+            }
+            if (event instanceof TransportEvent.MessageReceived message && peer.equals(message.peerId())) {
+                if (message.purpose() == ReliableTransport.StreamPurpose.FILE) {
+                    lastInbound = System.nanoTime();
+                    try { files.receive(message); }
+                    catch (Exception failure) {
+                        files.streamClosed(message.streamId());
+                        transport.closeStream(peer, message.streamId());
+                    }
+                } else dispatch(message);
+            }
+        }, task -> Thread.ofVirtual().name("agent-stream-event").start(task));
     }
 
     public CompletionStage<Void> send(ChatSendCommand command) {
@@ -132,6 +157,7 @@ public final class AgentDispatcher implements AutoCloseable {
 
     private void heartbeat() {
         if (closed.get()) return;
+        files.expireUploads();
         if (System.nanoTime() - lastInbound >= heartbeatTimeout.toNanos()) { fail(); return; }
         if (!heartbeatPending.compareAndSet(false, true)) return;
         try {
