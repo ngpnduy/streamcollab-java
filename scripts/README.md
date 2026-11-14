@@ -21,9 +21,11 @@ Run from the repository root after `mvn -q compile`. Each has a `.sh` (Linux/mac
 |---|---|
 | `gen-dev-certs` | Development CA, server keystore (SAN localhost/127.0.0.1 + optional LAN IP), client truststore. Needs `STREAMCOLLAB_KEYSTORE_PASSWORD`. |
 | `create-demo-accounts` | `config/accounts.properties` with alice, bob, carol, user01..user20 (salted PBKDF2). |
-| `run-server` | Starts `org.streamcollab.server.app.ServerMain` with `config/local-server.properties`. |
+| `run-server` | Compiles, then starts `org.streamcollab.server.app.ServerMain` with `config/local-server.properties` (classpath includes Jackson for the UDP codec). |
 | `probe-login` | TLS handshake + HELLO/LOGIN check against a running server (no Client Agent needed). |
 | `test-member2-server` | Server unit tests + 20-client TLS integration test via `mvn test` (JUnit 5). |
+| `test-member2-twenty-sessions` | 20 real TLS + encrypted UDP sessions: concurrent chat, logout/timeout cleanup, reconnect, slow receiver bounded; prints `target/member2-twenty-udp-sessions.md`. |
+| `package-submission` | Builds the submission zip (`dist/`): tracked source, docs, report PDF if present; no secrets, runtime data or build output. |
 
 ## Windows / Git Bash
 

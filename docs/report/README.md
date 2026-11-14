@@ -1,6 +1,9 @@
 # Technical report outline
 
-This is a report plan, not a completed PDF or an implementation claim.
+Compiled report (Member 2, 2026-11-14): source [report.md](report.md), PDF
+[StreamCollab-Technical-Report.pdf](StreamCollab-Technical-Report.pdf), build with `bash scripts/build-report.sh`.
+Each member should check their section and correct it in `report.md` before the final export; the outline below
+records who owns which section.
 
 1. **System architecture — Member 2:** topology, Java concurrency, module boundaries and trust model. Draft: [member2-server-draft.md](member2-server-draft.md).
 2. **Protocol specification — Member 1:** exact finalized packet layout, types, ACK/retry/ordering, flow control and limits.

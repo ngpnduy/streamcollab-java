@@ -13,7 +13,7 @@ sequenceDiagram
     end
     A->>S: FILE_FINISH
     S->>B: FILE_FINISH
-    B->>B: Verify size and SHA-256; finalize file
+    B->>B: Verify size and SHA-256, then finalize file
     B-->>S: FILE_COMPLETE
     S-->>A: FILE_COMPLETE
     A->>A: Mark COMPLETED

@@ -15,7 +15,8 @@ These documents capture the team-approved design as of 2026-10-28. Approval of t
 | [Demo plan](demo-plan.md) | Team-designed scenarios, rehearsal and defense questions | Member 5; all members present their modules |
 | [Test plan](test-plan.md) | Acceptance scenarios and evidence | Member 5 |
 | [Diagrams](diagrams/README.md) | Editable architecture and sequence sources | Relevant module owners |
-| [Report](report/README.md) | Final report outline and evidence ownership | Member 2 |
+| [Report](report/README.md) | Compiled technical report (PDF + source) and section ownership | Member 2 |
+| [Test results](test-results/) | Recorded runs, e.g. [20 real UDP sessions](test-results/2026-11-14-member2-twenty-udp-sessions.md) | Each owner |
 
 ## Contract authority and changes
 
