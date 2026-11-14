@@ -72,9 +72,11 @@ public final class ReliableUdpAdapter implements TransportAdapter {
                 var header = PacketHeader.fromBytes(wire);
                 if (header.packetType() == PacketType.CONTROL.getValue()) {
                     var peer = peers.get(header.sessionId());
-                    if (peer != null) peer.bind(wire, (InetSocketAddress)input.source());
+                    // Bind off the shared reader: binding waits for the peer loop, and the reader must keep
+                    // serving every other session meanwhile (see Peer.bindAsync).
+                    if (peer != null) peer.bindAsync(wire, (InetSocketAddress)input.source());
                 } else receiver.route(input);
-            } catch (GeneralSecurityException | IllegalArgumentException | ProtocolException |
+            } catch (IllegalArgumentException | ProtocolException |
                      DatagramIo.OversizedDatagramException rejected) {
                 // Drop invalid input without creating session or stream state.
             } catch (IllegalStateException | CompletionException retired) {
@@ -100,6 +102,11 @@ public final class ReliableUdpAdapter implements TransportAdapter {
         return peer.send(stream, message);
     }
 
+    /** UDP peers with installed keys (sessions not yet released); for tests and operational checks. */
+    public int installedPeerCount() {
+        return peers.size();
+    }
+
     @Override public void finishStream(Session session, StreamKey key) {
         var peer = peers.get(session.wireSessionId());
         if (peer != null && peer.session == session) peer.finishStream(key);
@@ -120,11 +127,26 @@ public final class ReliableUdpAdapter implements TransportAdapter {
         }
         var stopping = retired.stream().map(Peer::stop).toArray(CompletableFuture<?>[]::new);
         if (sender != null) sender.close();
-        CompletableFuture.allOf(stopping).handle((v,e) -> null).join();
-        if (sender != null) sender.termination().toCompletableFuture().join();
+        // Bounded: server shutdown must finish even if a peer owner does not terminate (observed once in a
+        // full-suite run with 20 peers). sender.close() has already closed the socket, so the reader exits.
+        awaitBounded(CompletableFuture.allOf(stopping), "peer shutdown");
+        if (sender != null) awaitBounded(sender.termination().toCompletableFuture(), "UDP send worker");
         if (reader != null) {
             try { reader.join(); }
             catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
+    }
+
+    private static void awaitBounded(CompletableFuture<?> stage, String what) {
+        try {
+            stage.handle((v, e) -> null).get(5, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            System.getLogger(ReliableUdpAdapter.class.getName())
+                    .log(System.Logger.Level.WARNING, "{0} did not finish within 5 s; continuing shutdown", what);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            // handled above
         }
     }
 
@@ -144,6 +166,10 @@ public final class ReliableUdpAdapter implements TransportAdapter {
             }
         }
         volatile UdpReceiveWorker.Route route;
+        static final int MAX_PENDING_BINDS = 8;
+        final ExecutorService bindWorker = Executors.newSingleThreadExecutor(
+                Thread.ofVirtual().name("server-udp-bind").factory());
+        final java.util.concurrent.atomic.AtomicInteger pendingBinds = new java.util.concurrent.atomic.AtomicInteger();
         UdpSendWorker.Port port;
         byte[] lastRequest, lastReply;
         long replyNumber;
@@ -158,16 +184,49 @@ public final class ReliableUdpAdapter implements TransportAdapter {
             catch (GeneralSecurityException | RuntimeException e) { packets.crypto().close(); throw e; }
         }
 
-        void bind(byte[] wire, InetSocketAddress source) throws IOException, GeneralSecurityException {
-            if (stopping || session.state() == SessionState.ENDED) return;
-            if (source.equals(session.udpEndpoint()) && Arrays.equals(lastRequest, wire)) {
-                io.send(lastReply, source);
+        /**
+         * Handles a UDP_BIND on its own virtual thread. Binding waits for the peer loop to attach; doing that on
+         * the shared reader thread while holding this monitor pinned the carrier thread and stalled UDP input for
+         * every session (deadlock on 2-core machines). Binds of one peer run in arrival order on a single
+         * per-peer virtual thread; at most {@code MAX_PENDING_BINDS} wait.
+         */
+        void bindAsync(byte[] wire, InetSocketAddress source) {
+            if (stopping || pendingBinds.incrementAndGet() > MAX_PENDING_BINDS) {
+                pendingBinds.decrementAndGet(); // bounded: a flood of bootstrap packets is dropped
                 return;
+            }
+            try {
+                bindWorker.execute(() -> {
+                    try {
+                        bind(wire, source);
+                    } catch (GeneralSecurityException | IllegalArgumentException | ProtocolException rejected) {
+                        // Invalid bootstrap packet: drop without state change.
+                    } catch (IOException | RuntimeException failure) {
+                        if (!stopping) System.getLogger(ReliableUdpAdapter.class.getName())
+                                .log(System.Logger.Level.DEBUG, "UDP bind failed: {0}", failure.toString());
+                    } finally {
+                        pendingBinds.decrementAndGet();
+                    }
+                });
+            } catch (RejectedExecutionException stopped) {
+                pendingBinds.decrementAndGet();
+            }
+        }
+
+        /** Runs on the peer's bind worker; never blocks while holding this peer's monitor. */
+        private void bind(byte[] wire, InetSocketAddress source) throws IOException, GeneralSecurityException {
+            if (stopping || session.state() == SessionState.ENDED) return;
+            synchronized (this) {
+                if (source.equals(session.udpEndpoint()) && Arrays.equals(lastRequest, wire)) {
+                    io.send(lastReply, source);
+                    return;
+                }
             }
             var msg = MessageCodec.decodeMessage(bootstrap.openBinding(wire));
             if (!(msg.body() instanceof BindBody b) || !session.sessionId().equals(b.sessionId())) return;
             var result = handler.onBind(b.sessionId(), source, b.nonce(), b.proof());
             if (!result.ok()) return;
+            CompletableFuture<UdpReceiveWorker.Route> attaching = null;
             synchronized (this) {
                 if (stopping) return;
                 if (route == null) {
@@ -175,14 +234,31 @@ public final class ReliableUdpAdapter implements TransportAdapter {
                         if (e != null && !stopping) handler.onPeerTimedOut(session.sessionId());
                     });
                     port = sender.createPort(source);
-                    route = transport.bindPeer(session.sessionId(), session.wireSessionId(), false, packets::seal,
-                            packets::open, port, controllers.apply(session.sessionId()))
-                            .toCompletableFuture().join();
-
-                    route.loop().termination().whenCompleteAsync((v,e) -> {
-                        if (!stopping) handler.onPeerTimedOut(session.sessionId());
-                    });
+                    attaching = transport.bindPeer(session.sessionId(), session.wireSessionId(), false, packets::seal,
+                            packets::open, port, controllers.apply(session.sessionId())).toCompletableFuture();
                 } else port.rebind(source);
+            }
+            if (attaching != null) {
+                UdpReceiveWorker.Route attached;
+                try {
+                    attached = attaching.get(5, TimeUnit.SECONDS); // outside the monitor: no carrier pinning
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (ExecutionException | TimeoutException e) {
+                    if (!stopping) handler.onPeerTimedOut(session.sessionId());
+                    return;
+                }
+                synchronized (this) {
+                    if (stopping) return;
+                    route = attached;
+                }
+                attached.loop().termination().whenCompleteAsync((v,e) -> {
+                    if (!stopping) handler.onPeerTimedOut(session.sessionId());
+                });
+            }
+            synchronized (this) {
+                if (stopping) return;
                 var ok = new AppMessage(AppMessage.MessageType.UDP_BIND_OK, null,
                         new BindOkBody(session.sessionId(), session.userId()));
                 lastReply = bootstrap.sealBinding(replyNumber++, MessageCodec.encodeMessage(ok));
@@ -260,6 +336,7 @@ public final class ReliableUdpAdapter implements TransportAdapter {
 
         synchronized CompletableFuture<Void> stop() {
             stopping = true;
+            bindWorker.shutdown();
             ready.completeExceptionally(new IllegalStateException("Session ended"));
             return transport.shutdown().toCompletableFuture().whenComplete((v,e) -> {
                 packets.crypto().close();
