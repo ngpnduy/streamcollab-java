@@ -30,6 +30,9 @@ public final class UdpSendWorker implements AutoCloseable {
         private final ArrayBlockingQueue<SendResult> results = new ArrayBlockingQueue<>(1);
 
         private boolean occupied;
+        private volatile Runnable resultReady = () -> {};
+
+        void onResult(Runnable callback) { resultReady = Objects.requireNonNull(callback); }
 
         private Port(SocketAddress destination) {
             this.destination = destination;
@@ -89,6 +92,7 @@ public final class UdpSendWorker implements AutoCloseable {
             if (!results.offer(result)) {
                 throw new IllegalStateException("Send-result mailbox invariant violated");
             }
+            resultReady.run();
         }
     }
 

@@ -2,15 +2,19 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {execFileSync} = require('node:child_process');
+const {execFileSync, spawnSync} = require('node:child_process');
 
 function parseOptions(args) {
-  const options = {clients: 2, basePort: 8766, seed: 20261108, output: null};
+  const options = {clients: 2, basePort: 8766, seed: 20261115, output: null, execute: false};
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i];
     const value = args[i + 1];
     if (!value) throw new Error(`Missing value after ${key}.`);
-    if (key === '--clients') options.clients = Number(value);
+    if (key === '--execute') {
+      if (!['true', 'false'].includes(value)) throw new Error('--execute must be true or false.');
+      options.execute = value === 'true';
+    }
+    else if (key === '--clients') options.clients = Number(value);
     else if (key === '--base-port') options.basePort = Number(value);
     else if (key === '--seed') options.seed = Number(value);
     else if (key === '--output') options.output = value;
@@ -54,9 +58,9 @@ function writeRunBundle({root, output, commit, platform, javaVersion, options}) 
   const gates = {
     server_launcher: fs.existsSync(path.join(root, 'scripts', 'run-server.sh')),
     live_agent_launcher: fs.existsSync(path.join(root, 'scripts', 'run-agent.sh')),
-    live_login: 'WAITING_FOR_MEMBER_2_3_PROVIDER',
-    file_service: 'WAITING_FOR_MEMBER_4',
-    network_impairment_hook: 'WAITING_FOR_MEMBER_1',
+    live_login: fs.existsSync(path.join(root, 'src/main/java/org/streamcollab/client/app/ServerSessionProvider.java')),
+    file_service: fs.existsSync(path.join(root, 'src/main/java/org/streamcollab/client/files/AgentFiles.java')),
+    network_impairment_hook: fs.existsSync(path.join(root, 'src/test/java/org/streamcollab/fixtures/ImpairedDatagramIo.java')),
   };
   const record = {
     created_at: new Date().toISOString(),
@@ -74,7 +78,7 @@ function writeRunBundle({root, output, commit, platform, javaVersion, options}) 
   const markdownPath = path.join(output, 'result.md');
   fs.writeFileSync(jsonPath, JSON.stringify(record, null, 2) + '\n', {flag: 'wx'});
 
-  const ready = gates.server_launcher && gates.live_agent_launcher;
+  const ready = Object.values(gates).every(Boolean);
   const steps = plan.clients.length === 2 ? [
     '1. Start the server and confirm both clients reach Online.',
     '2. Send one global message and the listed direct messages; check that each appears once in the right conversation.',
@@ -95,7 +99,7 @@ function writeRunBundle({root, output, commit, platform, javaVersion, options}) 
     '## Current status',
     '',
     ready
-      ? 'Waiting for integration: the launchers are present, but live login, file transfer, and network impairment still depend on other members.'
+      ? 'Ready to execute. Use --execute true to run the real HTTP/TLS/UDP acceptance tests.'
       : 'Waiting for integration: one or more launchers are not available on this branch yet.',
     '',
     `- Clients planned: ${plan.clients.length}`,
@@ -103,7 +107,7 @@ function writeRunBundle({root, output, commit, platform, javaVersion, options}) 
     `- Reproduction seed: ${plan.seed}`,
     '- Credentials and agent tokens are intentionally not recorded.',
     '',
-    '## What to do when the gates are ready',
+    '## Manual scenario',
     '',
     ...steps,
     '',
@@ -141,9 +145,43 @@ function main() {
     javaVersion: commandOutput('java', ['--version']).replace(/^java\s+/, ''),
     options,
   });
+  if (options.execute) {
+    executeRun({root, output, result, options});
+    return;
+  }
   console.log('Member 5 system check is prepared.');
   console.log(`Plan: ${result.markdownPath}`);
-  console.log('No client was started because the live integration gates are not ready on main.');
+  console.log('Use --execute true to run acceptance with real local sockets and test accounts.');
+}
+
+function executeRun({root, output, result, options}) {
+  const record = JSON.parse(fs.readFileSync(result.jsonPath, 'utf8'));
+  record.status = 'RUNNING';
+  record.topology = 'One JVM, real loopback HTTP/TLS/encrypted UDP; OS-assigned ports';
+  record.tests = ['SystemAcceptanceTest', 'ServerEncryptedChatTest'];
+  if (options.clients === 20) record.tests.push('ServerTwentyUdpSessionsTest');
+  record.dirty = commandOutput('git', ['-C', root, 'status', '--porcelain']) !== '';
+  fs.writeFileSync(result.jsonPath, JSON.stringify(record, null, 2) + '\n');
+  const log = fs.openSync(path.join(output, 'test.log'), 'wx', 0o600);
+  let run;
+  try {
+    run = spawnSync(process.platform === 'win32' ? 'mvn.cmd' : 'mvn',
+      ['-B', 'test', '-Dtest=' + record.tests.join(','), '-Dstreamcollab.seed=' + options.seed],
+      {cwd: root, stdio: ['ignore', log, log], timeout: 20 * 60 * 1000});
+  } finally { fs.closeSync(log); }
+  record.status = run.status === 0 && !run.error ? 'PASS' : 'FAIL';
+  record.completed_at = new Date().toISOString();
+  record.exit_code = run.status;
+  fs.writeFileSync(result.jsonPath, JSON.stringify(record, null, 2) + '\n');
+  fs.appendFileSync(result.markdownPath, '\n## Executed result\n\n' + record.status
+    + '\n\n' + record.topology + '\n\nTests: ' + record.tests.join(', ') + '\n');
+  if (record.status === 'PASS') {
+    const evidence = ['system-acceptance.md'];
+    if (options.clients === 20) evidence.push('member2-twenty-udp-sessions.md');
+    for (const file of evidence) fs.copyFileSync(path.join(root, 'target', file), path.join(output, file));
+  }
+  console.log(record.status + ': ' + result.markdownPath);
+  if (record.status !== 'PASS') process.exitCode = 1;
 }
 
 module.exports = {buildPlan, parseOptions, writeRunBundle};

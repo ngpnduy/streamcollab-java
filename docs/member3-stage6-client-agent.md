@@ -82,11 +82,10 @@ production launch classpath. Configure the JVM truststore for team certificates;
 do not disable certificate/hostname validation. The launcher uses default JSSE
 trust settings, a 5-second connect timeout and 10-second TLS read timeout.
 
-Still to agree with Member 2: exact LOGIN/LOGIN_OK JSON/errors, identity and
-32-bit session mapping (no ad hoc hash/truncation), HMAC proof bytes/challenge
-replay rules, UDP endpoint confirmation, heartbeat policy and session expiry.
-The existing four-byte big-endian `TcpFrames` framing can be reused after the
-message schema is agreed. Test fixture handshake fields are not that contract.
+The team-server protocol is implemented by ServerSessionProvider and specified in docs/server.md.
+LOGIN_OK includes the positive 32-bit wire_session_id, separate bind_key/key_material,
+and negotiated heartbeat/session timeouts. The provider uses the shared control framing and
+authenticated bootstrap confirmation. The scripted test server remains a separate fixture.
 
 ## Session/receipt behavior
 
@@ -103,8 +102,8 @@ and DELIVERED_TO_RECIPIENT on CONTROL. Global deliveries emit no recipient recei
 Member 2 must validate that a relayed receipt belongs to the actual recipient and
 known message route. The client must not be able to assert server acceptance.
 
-Current heartbeat defaults are every 5 seconds, liveness timeout 15 seconds;
-constructor-configurable and pending agreement with Member 2. Heartbeats use
+The live provider uses the heartbeat interval and session timeout supplied by LOGIN_OK.
+Constructor values are fallbacks for providers without negotiated settings. Heartbeats use
 CONTROL; at most one outgoing heartbeat is outstanding. A valid decoded server
 application message refreshes liveness. ACK-only packets do not. Timeout/peer
 loss fails pending chat and clears presence, closes the bound socket/transport,

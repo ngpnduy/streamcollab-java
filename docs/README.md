@@ -1,6 +1,6 @@
 # Documentation index
 
-These documents capture the team-approved design as of 2026-10-28. Approval of the design does not imply instructor clarification or implementation completion.
+These documents describe the shared design and implementation. The current verification record is dated 2026-11-15; older dated results describe their original scope. Team design decisions do not imply instructor approval.
 
 | Document | Purpose | Owner |
 |---|---|---|
@@ -24,10 +24,17 @@ The decision register defines the stack/scope. The specialist documents own deta
 
 Unresolved items are explicitly labeled **Open**. They are not permission to invent incompatible behavior independently. Owners must resolve these items with affected members before dependent implementation. Examples are normative for their listed fields, but placeholder IDs are illustrative.
 
-No benchmark results, completed features, or instructor approvals are claimed in these documents.
+Recorded functional results are linked below. Local tests do not establish LAN throughput or instructor approval.
 
 - [Member 3 Stage 6: Client Agent, provider seam and HTTP examples](member3-stage6-client-agent.md)
 - [Member 3 Stage 6 verification and remaining integration gates](test-results/member3-stage6.md)
 
 - [Member 4: module interfaces and integration handoff](member4-handoff.md)
 - [Member 4: verification record](test-results/2026-11-10-member4.md)
+
+
+## Current executable verification
+
+- [System acceptance runbook](member5-system-runbook.md)
+- [Acceptance matrix](test-plan.md)
+- [2026-11-15 completion evidence](test-results/2026-11-15-system-acceptance.md)

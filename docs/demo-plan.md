@@ -1,6 +1,6 @@
 # Team-designed demo and defense plan
 
-Owner: Member 5 coordinates; all five members prepare their explanations. Status: planned, not executed. Based on classroom guidance reported on 2026-10-28. Scenario order and timing are team proposals, not an instructor-imposed format.
+Owner: Member 5 coordinates; all five members prepare their explanations. Use the runnable system acceptance suite for recorded scenarios and the README for the browser walkthrough. Based on classroom guidance reported on 2026-10-28. Scenario order and timing are team proposals, not an instructor-imposed format.
 
 ## Goal
 
@@ -26,7 +26,7 @@ Demonstrate a working collaboration flow and explain the protocol and concurrenc
 | 4. Controlled recovery | Use a recorded fault scenario that drops a file data segment or introduces bounded reordering | File recovers; no duplicate application delivery; unrelated chat continues | Sequence numbers, selective ACK/retry and limits of the HoL claim; Members 1/5 |
 | 5. Disconnect/cancellation | Disconnect B during an active transfer, then reconnect; optionally cancel a fresh transfer | Offline state, defined failed/cancelled transfer, no false completion, fresh session | Heartbeat/timeout, resource cleanup and no automatic resume; Members 2/3/4 |
 
-Scenario 4 is a functional protocol demonstration, not a congestion test. Inspect sanitized logs showing IDs/sequence transitions if UI alone cannot prove the mechanism. If fault injection is not ready, do not substitute an unverified claim: record the limitation and demonstrate only working behavior.
+Scenario 4 is a functional protocol demonstration, not a congestion test. Inspect sanitized logs showing IDs/sequence transitions if UI alone cannot prove the mechanism. Run SystemAcceptanceTest or the system runner with --execute true to demonstrate the seeded fault profiles.
 
 ## Concurrency evidence
 

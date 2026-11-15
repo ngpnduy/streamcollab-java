@@ -72,9 +72,10 @@ public final class PeerDispatcher {
         }
 
         var tracker = state.getAckTracker();
-        // Periodically repeat a positive window so a lost reopening ACK cannot stall DATA.
+        // Refresh receipt ranges even after the last stream closes, so a lost terminal ACK recovers.
         if (!refreshStarted || now - lastCreditRefresh >= java.util.concurrent.TimeUnit.SECONDS.toNanos(1)) {
-            if (tracker.getReceiverCredit() > 0 && !tracker.hasPendingAck()) tracker.requestRefresh();
+            if ((tracker.getReceiverCredit() > 0 || tracker.trackedPacketCount() > 0) && !tracker.hasPendingAck())
+                tracker.requestRefresh();
             lastCreditRefresh = now;
             refreshStarted = true;
         }

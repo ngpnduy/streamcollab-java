@@ -155,7 +155,7 @@ class ServerEncryptedChatTest {
                 "Bob receives chat in the fresh session");
     }
 
-    private static String offerFile(ClientAgent agent, HttpClient client, byte[] bytes, String requestId,
+    static String offerFile(ClientAgent agent, HttpClient client, byte[] bytes, String requestId,
                                     String name) throws Exception {
         var upload = client.send(fileRequest(agent, "/api/uploads")
                 .header("Content-Type", "application/octet-stream")
@@ -169,16 +169,16 @@ class ServerEncryptedChatTest {
         return (String) MiniJson.obj(MiniJson.object(offered.body()).get("data")).get("transfer_id");
     }
 
-    private static HttpRequest.Builder fileRequest(ClientAgent agent, String path) {
+    static HttpRequest.Builder fileRequest(ClientAgent agent, String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + agent.port() + path))
                 .timeout(Duration.ofSeconds(15)).header("X-Agent-Token", agent.tokenForTrustedLauncher());
     }
 
-    private static HttpResponse<byte[]> download(ClientAgent agent, HttpClient client, String path) throws Exception {
+    static HttpResponse<byte[]> download(ClientAgent agent, HttpClient client, String path) throws Exception {
         return client.send(fileRequest(agent, path + "/download").build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
-    private static Object transferState(ClientAgent agent, String id) {
+    static Object transferState(ClientAgent agent, String id) {
         return records(agent, "transfers").stream().filter(t -> id.equals(t.get("transfer_id")))
                 .map(t -> t.get("state")).findFirst().orElse(null);
     }

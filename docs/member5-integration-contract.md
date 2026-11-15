@@ -1,10 +1,10 @@
 # Member 5 integration contract
 
-Status: proposed for team review. Owner: Member 5. This document turns the test/demo responsibilities into concrete acceptance decisions; it does not claim the integrated scenarios have run.
+Status: implemented integration contract. See the system runbook and dated test results for executed coverage.
 
-## Shared decisions required before implementation
+## Shared semantics
 
-| Topic | Proposed rule | Owners who must confirm |
+| Topic | Rule | Owners |
 |---|---|---|
 | IDs and schema | `request_id` deduplicates one UI command; `message_id` identifies one logical chat message across retry; `transfer_id` identifies one file lifecycle; packet number and stream sequence never replace these IDs. Incoming chat includes `conversation_kind` (`GLOBAL`/`DIRECT`), `sender_id`, `message_id`, text and server order/timestamp. | 1, 2, 3, 5 |
 | ACK and receipt | UDP ACK means transport receipt/admission only. `ACCEPTED_BY_SERVER` is a server application receipt. `DELIVERED_TO_RECIPIENT` requires a trusted receipt from the recipient agent. None means read by the user. | 1, 2, 3, 5 |

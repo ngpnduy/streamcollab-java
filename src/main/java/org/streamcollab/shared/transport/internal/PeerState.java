@@ -405,6 +405,10 @@ public final class PeerState {
         return Math.min(events.freeSlots(), free);
     }
 
+    boolean hasPendingSends(int streamId) {
+        return pendingMessages.values().stream().anyMatch(message -> message.streamId() == streamId);
+    }
+
     public int pendingMessageCount() {
         return pendingMessages.size();
     }

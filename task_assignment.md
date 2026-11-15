@@ -442,20 +442,22 @@ Before the first integration, specify numeric limits for messages, filenames, fi
 
 Member 5 records configurations, seeds, elapsed times, and outcomes. Other members fix their own module failures.
 
-- [ ] TCP handshake and invalid/valid login behave as documented.
-- [ ] Twenty clients remain usable during simultaneous messaging and disconnects.
-- [ ] Direct chat reaches only its recipient; global chat reaches all currently online intended recipients.
-- [ ] A lost segment does not generate duplicate application delivery.
-- [ ] Loss in a file stream does not hold up an independent chat stream.
-- [ ] File tests cover 0 bytes, chunk boundaries, binary data, and a generated large file (for example, 100 MiB).
-- [ ] Sender/receiver SHA-256 hashes match after transfer under packet loss and reordering.
-- [ ] Slow recipients cannot cause unbounded server/client memory or temporary storage growth.
-- [ ] Rejected, cancelled, interrupted, and corrupted transfers never appear completed.
-- [ ] Ciphertext tampering and replayed packets are rejected without crashing valid sessions.
-- [ ] UI resynchronizes after an expired event cursor and shows defined status after reconnect.
-- [ ] Fresh installation and startup succeed using only the documented steps.
+- [x] TCP handshake and invalid/valid login behave as documented.
+- [x] Twenty clients remain usable during simultaneous messaging and disconnects.
+- [x] Direct chat reaches only its recipient; global chat reaches all currently online intended recipients.
+- [x] A lost segment does not generate duplicate application delivery.
+- [x] Loss in a file stream does not hold up an independent chat stream.
+- [x] File tests cover 0 bytes, chunk boundaries, binary data, and a generated large file (for example, 100 MiB).
+- [x] Sender/receiver SHA-256 hashes match after transfer under packet loss and reordering.
+- [x] Slow recipients cannot cause unbounded server/client memory or temporary storage growth.
+- [x] Rejected, cancelled, interrupted, and corrupted transfers never appear completed.
+- [x] Ciphertext tampering and replayed packets are rejected without crashing valid sessions.
+- [x] UI resynchronizes after an expired event cursor and shows defined status after reconnect.
+- [x] Fresh installation and startup succeed using only the documented steps.
 
 Initial impairment scenario: configurable 5% random loss, 50 ms one-way added delay, and limited duplication/reordering, applied in both directions using a recorded seed. Test each fault separately before combining them. This is a team test target, not a claimed assignment threshold. A quantitative latency/throughput benchmark is optional. Required evidence is functional: independent chat continues while a file stream recovers, with honest limits on what the local scenario demonstrates. Do not claim that all head-of-line blocking has been eliminated or that local simulation validates production congestion behavior.
+
+Evidence for this completion is recorded in `docs/test-results/2026-11-15-system-acceptance.md`.
 
 ## 8. Report and submission ownership
 

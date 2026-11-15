@@ -12,7 +12,7 @@ Date: 2026-10-28. Coordinator: Member 2.
 | D04 | Central server relays chat and files | Accepted. Matches the routing milestone and simplifies the first version. No direct P2P data path. |
 | D05 | TCP/TLS control; custom reliable UDP data | Accepted team interpretation. Instructor clarification remains open due to inconsistent TCP/UDP statements in the PDF. |
 | D06 | Browser UI + localhost Java HTTP agent | Accepted team interpretation. Implement a restricted HTTP subset over JDK sockets, without frameworks/WebSockets. Instructor confirmation remains open. |
-| D07 | CUBIC with pacing | Accepted target. Exact required depth needs instructor clarification. Flow control is separate; a simple window/rate limiter is only a prototype. |
+| D07 | CUBIC with pacing | Implemented with Reno slow start, cubic/Reno-friendly growth, timeout recovery and pacing. Flow control remains separate. See protocol.md. |
 | D08 | JSSE/JCA/JCE; AES-GCM for UDP | Accepted. Standard crypto, directional session keys, authenticated headers, unique nonce per send, replay protection. Server can decrypt content. |
 | D09 | Pre-created accounts, salted password hashes | Accepted. No registration UI. Server side resolved by Member 2: PBKDF2-HMAC-SHA256 (JDK), 210 000 iterations, 16-byte random salt, 32-byte key, stored as `pbkdf2-sha256$iter$salt$hash` in Git-ignored `config/accounts.properties` created by `AccountTool`. |
 | D10 | Development CA and explicit trust configuration | Accepted. Validate certificates and expected server identity; no trust-all fallback. |
