@@ -1,7 +1,7 @@
 package org.streamcollab.client.app;
 
 import java.net.*;
-import org.streamcollab.shared.congestion.AimdController;
+import org.streamcollab.shared.congestion.CubicController;
 import java.time.Duration;
 import java.util.function.Function;
 import org.streamcollab.shared.transport.TransportFeedback;
@@ -26,7 +26,7 @@ public final class ServerSessionProvider implements ClientSessionProvider {
 
     public ServerSessionProvider() {
         this(DatagramIo::new,
-                peer -> new AimdController());
+                peer -> new CubicController());
     }
 
     public ServerSessionProvider(DatagramIo.Factory sockets,

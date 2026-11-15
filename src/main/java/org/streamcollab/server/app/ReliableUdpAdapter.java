@@ -2,7 +2,7 @@ package org.streamcollab.server.app;
 
 import java.io.IOException;
 import java.net.*;
-import org.streamcollab.shared.congestion.AimdController;
+import org.streamcollab.shared.congestion.CubicController;
 import org.streamcollab.shared.protocol.ProtocolException;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -31,7 +31,7 @@ public final class ReliableUdpAdapter implements TransportAdapter {
     private volatile boolean closed;
 
     public ReliableUdpAdapter(ServerConfig config) {
-        this(config, DatagramIo::new, peer -> new AimdController());
+        this(config, DatagramIo::new, peer -> new CubicController());
     }
 
     public ReliableUdpAdapter(ServerConfig config, DatagramIo.Factory sockets,
@@ -191,7 +191,8 @@ public final class ReliableUdpAdapter implements TransportAdapter {
          * per-peer virtual thread; at most {@code MAX_PENDING_BINDS} wait.
          */
         void bindAsync(byte[] wire, InetSocketAddress source) {
-            if (stopping || pendingBinds.incrementAndGet() > MAX_PENDING_BINDS) {
+            if (stopping) return;
+            if (pendingBinds.incrementAndGet() > MAX_PENDING_BINDS) {
                 pendingBinds.decrementAndGet(); // bounded: a flood of bootstrap packets is dropped
                 return;
             }

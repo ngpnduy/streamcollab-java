@@ -219,7 +219,7 @@ public class PeerLoop {
         try {
             while (accepting) {
                 Command command = commandQueue.poll(
-                    POLL_TIMEOUT_MS,
+                    state.getSendScheduler().size() > 0 ? 1 : POLL_TIMEOUT_MS,
                     TimeUnit.MILLISECONDS
                 );
 
@@ -370,6 +370,7 @@ public class PeerLoop {
                 dispatcher = new PeerDispatcher(state, sessionId, sealer);
 
                 outbound = port;
+                port.onResult(() -> offerInbound(() -> {}));
                 dataBudget = () -> feedback.allowedBytes(System.nanoTime(), state.getLossDetector().inFlightBytes());
                 state.getLossDetector().feedback(feedback);
                 if (client != null) {
@@ -449,6 +450,9 @@ public class PeerLoop {
             if (stream != null) {
                 while (events.transfer(peerId, stream)) { /* Drain ready messages before closure. */ }
                 if (stream.getReassembler().hasCompletedInOrder()) return false;
+                // CLOSE may overtake the ACK for a terminal application message.
+                // Keep the sender alive until its ACK or deadline; RESET still aborts immediately.
+                if (operation == CLOSE && state.hasPendingSends(id)) return false;
                 String reason = operation == RESET ? "Remote stream reset" : "Remote stream closed";
                 if (!events.offer(new TransportEvent.StreamClosed(peerId, id, reason)))
                     return false;

@@ -1,6 +1,6 @@
 # Test plan
 
-Coordinator: Member 5. Each member implements module tests and fixes defects in their own code. This file is a plan; no tests have run and no performance results are claimed.
+Coordinator: Member 5. Each member implements module tests and fixes defects in their own code. Executable coverage is listed below. Run evidence records the tested revision and environment.
 
 ## Validation priority after classroom guidance
 
@@ -17,7 +17,7 @@ The concurrency target can be exercised by multiple local processes/sessions, no
 - `tools/network_simulator`: impairment configuration and runner documentation.
 - `tools/multi_client_runner`: reproducible concurrent-client scenarios.
 
-Member 2 and Member 5 select and pin a test framework before executable tests are added. Do not report `mvn test` as passing application tests when the test tree is empty.
+JUnit 5 is pinned in pom.xml. Standalone Java checks and Node.js tests supplement the Maven suite.
 
 ## Acceptance matrix
 
@@ -61,3 +61,20 @@ Owner and follow-up:
 ```
 
 Each merged feature requires relevant tests plus one integrated flow. Final regression covers both localhost and a LAN setup when available. Mark unavailable environments honestly rather than assuming cross-platform behavior.
+
+
+## Executable acceptance coverage
+
+| Scenarios | Entry point |
+|---|---|
+| T01, T02, T03, T07 | `ServerTwentyUdpSessionsTest`, server unit tests |
+| T04, T05, T09, T13 | `bash scripts/check-member1.sh`, security checks, `RemoteCloseAckRaceTest` |
+| T05, T06 | `SystemAcceptanceTest`: streamed 100 MiB baseline, empty/boundary files, six fault profiles |
+| T08, T11 | `FileServiceTest`, `ServerEncryptedChatTest`, Stage-5 HTTP checks |
+| T10 | `node --test src/test/js/*.test.js`, Stage-5/6 checks, browser acceptance record |
+| T12 | README setup with separate server/Agent processes on a clean source copy |
+| T13 | `CubicControllerTest`, `AimdControllerTest`, transport feedback checks |
+
+Use the system runner with `--execute true` to save the actual outcomes, counters and hashes.
+The 100 MiB file is streamed from disk through HTTP and UDP and downloaded back to disk.
+Corruption and cleanup failure cases also run as focused file-service tests.

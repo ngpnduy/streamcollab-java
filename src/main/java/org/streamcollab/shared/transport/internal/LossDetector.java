@@ -184,7 +184,7 @@ public final class LossDetector {
                 entry.status = Status.LOST;
                 inFlightBytes -= entry.packet.wireBytes();
                 lost.add(entry.packet);
-                feedback.lost(metadata(entry.packet));
+                feedback.timedOut(metadata(entry.packet));
             }
         }
 

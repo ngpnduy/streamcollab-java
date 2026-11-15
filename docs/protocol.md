@@ -93,7 +93,7 @@ The ACK credit field is an absolute session-wide window measured in logical DATA
 
 A newly bound sender may dispatch one bootstrap fragment. After each authenticated ACK, only a newer ACK packet number can replace the window, while ranges from an older ACK can still confirm DATA. New DATA requires fewer outstanding distinct fragments than the advertised window. Successful admission to the outbound queue reserves a slot until the logical fragment is acknowledged or its operation is discarded. A retry uses its existing reservation and still obeys the congestion/pacing budget. ACK-only traffic can advertise credit even when the DATA window is zero.
 
-The peer loop recomputes credit after transferring completed messages to the bounded event queue. A change requests an ACK. Positive windows are also refreshed at one-second intervals to recover from a lost reopening advertisement, subject to the ACK dispatch rate limit. These thresholds are implementation defaults. On the server, `consumeStreams` holds one event slot until its handler finishes. Other streams can consume their own events while a file handler waits for relay capacity.
+The peer loop recomputes credit after transferring completed messages to the bounded event queue. A change requests an ACK. Receipt ranges and positive windows are refreshed at one-second intervals to recover from a lost final or reopening ACK, subject to the ACK dispatch rate limit. These thresholds are implementation defaults. On the server, `consumeStreams` holds one event slot until its handler finishes. Other streams can consume their own events while a file handler waits for relay capacity.
 
 ## Version 1 wire layout
 
@@ -162,21 +162,36 @@ See [Client Agent handoff](member3-stage6-client-agent.md) for the provider seam
 receipt boundary, heartbeat defaults and exact HTTP/UI payloads.
 
 
-## AIMD in the client and server
+## Congestion control
 
-ServerSessionProvider and ReliableUdpAdapter create a fresh AimdController for each
-authenticated session. Its initial RTT is the transport default of 500 ms. A new login
-creates fresh congestion state. Control, chat, file and retransmitted DATA share the
-peer's congestion window and pacing budget. ACK-only traffic has its own dispatch path.
+ServerSessionProvider and ReliableUdpAdapter create one CubicController per authenticated session.
+All control/chat/file DATA and retries share its wire-byte budget. ACK-only traffic follows its own
+rate-limited path. The retained AimdController is available to focused comparison tests.
 
-The controller starts with a 12,000-byte window and a 2,400-byte pacing burst. ACK samples
-update the RTT estimate and grow the window. Loss halves the window once per recovery
-epoch, down to a minimum of 2,400 bytes. Late ACKs for packets already reported lost do
-not grow the window. The peer loop supplies wire-byte accounting and serializes callbacks.
+CUBIC uses C=0.4, beta=0.7, a cubic window target, Reno-friendly growth and fast convergence.
+The initial window is ten 1200-byte datagrams. Reno slow start is used. A retransmission timeout
+restarts at one datagram, with a reduced slow-start threshold. Only fresh ACKs grow the window;
+late ACKs for lost packets do not grow it. Application-limited time is excluded from epoch growth.
+A token bucket limits bursts to two datagrams and refills at window / smoothed RTT.
+This custom UDP implementation has no ECN field or TCP fast retransmit. It maps transport timer
+expiry to the timeout callback. The algorithm follows the applicable window rules in
+[RFC 9438](https://www.rfc-editor.org/rfc/rfc9438.html).
 
-Run `mvn -Dtest=AimdControllerTest,ServerEncryptedChatTest test` to check pacing/recovery
-and the encrypted server path. The integration test uses AIMD on both sides, withholds
-a file fragment until independent chat arrives, then verifies file recovery. It observes
-ACK/loss callbacks, window reduction and in-flight accounting, including fresh sessions
-after logout. This evidence covers local functional behavior. Browser file integration
-and the 20-session impairment scenario remain separate acceptance work.
+Send-worker results wake the peer loop. A nonempty send queue is checked at 1 ms intervals for
+pacing opportunities; idle loops retain the 20 ms timer interval. Budgets still apply to every DATA write.
+
+## Stream closure and final acknowledgements
+
+A received CLOSE can overtake the ACK for the last application message on the reverse path.
+The receiver defers CLOSE while that stream has pending sends. RESET still aborts the stream.
+ACK ranges continue to refresh after the last stream closes so the final sender can recover a lost ACK.
+The normal send deadline bounds this wait. RemoteCloseAckRaceTest reproduces the ordering with
+real UDP sockets and deliberately held ACKs.
+
+## System fault testing
+
+SystemAcceptanceTest uses real TLS login, encrypted UDP, HTTP upload/download and disk-backed file storage.
+It verifies empty and chunk-boundary files, a streamed 100 MiB baseline, and separate loss/delay/duplicate/reorder
+profiles followed by a combined seeded profile. See tools/network_simulator/README.md for parameters.
+ServerEncryptedChatTest additionally holds one file fragment until chat arrives, then checks byte recovery.
+CubicControllerTest checks pacing, recovery epochs, application-limited behavior and window growth.
