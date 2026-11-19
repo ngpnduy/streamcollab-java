@@ -33,10 +33,17 @@ test('receiving progress is distinct from server acknowledgement', () => {
   assert.equal(copy.transferLabel({state: 'TRANSFERRING', direction: 'SEND', progress: 50}), '50% acknowledged by server (simulated)');
 });
 
-test('preview filters conversations and agent does not guess an incoming channel', () => {
+test('group chat never shows private messages and unknown channels are not guessed private', () => {
   const messages = [{id: 'g', target: ''}, {id: 'b', target: 'b'}, {id: 'c', target: 'c'}, {id: 'in', target: null}];
-  assert.deepEqual(copy.visibleMessages(messages, 'b', 'preview').map(item => item.id), ['b']);
-  assert.deepEqual(copy.visibleMessages(messages.slice(0, 3), '', 'preview').map(item => item.id), ['g']);
-  assert.deepEqual(copy.visibleMessages(messages, '', 'agent').map(item => item.id), ['g', 'b', 'c', 'in']);
-  assert.deepEqual(copy.visibleMessages(messages, 'b', 'agent').map(item => item.id), ['b']);
+  assert.deepEqual(copy.visibleMessages(messages, 'b').map(item => item.id), ['b']);
+  assert.deepEqual(copy.visibleMessages(messages, 'c').map(item => item.id), ['c']);
+  assert.deepEqual(copy.visibleMessages(messages.slice(0, 3), '').map(item => item.id), ['g']);
+  assert.deepEqual(copy.visibleMessages(messages, '').map(item => item.id), ['g', 'in']);
+});
+
+test('formats file sizes for file bubbles', () => {
+  assert.equal(copy.formatBytes(0), '0 B');
+  assert.equal(copy.formatBytes(1536), '1.5 KB');
+  assert.equal(copy.formatBytes(25 * 1024 * 1024), '25 MB');
+  assert.equal(copy.formatBytes(undefined), '');
 });

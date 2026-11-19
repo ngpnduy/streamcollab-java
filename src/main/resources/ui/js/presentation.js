@@ -24,10 +24,20 @@
       }
       return transferLabels[transfer.state] || transfer.state;
     },
-    visibleMessages(messages, target, mode) {
-      // Incoming bridge deliveries have no channel/target metadata. Show them
-      // in aggregate activity only, without guessing their conversation.
-      return messages.filter(message => target ? message.target === target : mode === 'agent' || !message.target);
+    // target '' is the group chat, any other value is the peer of a private chat.
+    // The group chat never shows private messages. Legacy deliveries without
+    // channel metadata (target null) stay in the group chat with their
+    // "channel unavailable" status instead of being guessed into a private chat.
+    visibleMessages(messages, target) {
+      return messages.filter(message => target ? message.target === target : !message.target);
+    },
+    formatBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes < 0) return '';
+      if (bytes < 1024) return `${bytes} B`;
+      const units = ['KB', 'MB', 'GB'];
+      let value = bytes / 1024, unit = 0;
+      while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+      return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
     }
   };
   root.presentation = copy;

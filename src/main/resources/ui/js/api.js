@@ -42,13 +42,16 @@ window.api = (() => {
     status: labels[message.status] || message.status, errorCode: message.error_code});
   const incoming = message => ({id: message.message_id, text: message.text,
     target: message.target?.kind === 'DIRECT' ? message.sender_id : message.target?.kind === 'GLOBAL' ? '' : null,
-    sender: message.sender_id, status: message.target ? 'Received' : 'Received · channel unavailable'});
+    sender: message.sender_id, time: message.server_time,
+    status: message.target ? 'Received' : 'Received · channel unavailable'});
   const people = (users, currentUser) => (users || []).filter(user => user.user_id !== currentUser)
     .map(user => ({id: user.user_id, name: user.display_name, status: user.status}));
   const transferView = t => ({
     id: t.transfer_id, name: t.filename, direction: t.direction, state: t.state,
     progress: t.total_bytes ? Math.floor(100 * t.transferred_bytes / t.total_bytes) : t.state === 'COMPLETED' ? 100 : 0,
-    downloadAvailable: t.download_available === true, errorCode: t.error_code, live: true
+    downloadAvailable: t.download_available === true, errorCode: t.error_code, live: true,
+    // The other side of a transfer decides which private chat shows it.
+    peer: t.direction === 'SEND' ? t.recipient_id : t.sender_id, size: t.total_bytes
   });
   function connectionProblem(state, reason) {
     if (state === 'FAILED') document.getElementById('error').textContent = `Connection failed: ${reason || 'login failed'}. Check settings and sign in again.`;
@@ -140,7 +143,8 @@ window.api = (() => {
       if (uiState.connection !== 'ONLINE') throw new Error('Wait until the agent is online.');
       let message = pending.get(command.request_id);
       if (!message) {
-        message = {id: command.request_id, target: command.target, text: command.text, status: 'Submitting…'};
+        message = {id: command.request_id, requestId: command.request_id, target: command.target,
+          text: command.text, status: 'Submitting…'};
         pending.set(command.request_id, message);
         uiState.messages.push(message);
       }
@@ -150,6 +154,8 @@ window.api = (() => {
           target: command.target ? {kind: 'DIRECT', user_id: command.target} : {kind: 'GLOBAL'}});
         message.id = result.message_id;
         pending.delete(command.request_id);
+        // Let the UI link the server ID to the request ID so the bubble keeps its place.
+        updateState({});
         // The poll may have consumed status events before the admission response arrived.
         await start();
       } catch (error) {

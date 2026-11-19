@@ -53,9 +53,9 @@ For the second agent, repeat the export and run `bash scripts/run-agent.sh 8767`
 Each agent prints a private launcher URL. Open each URL in a browser and sign in as a different user.
 Use server host `localhost`, TCP port `9000` and the account password you chose.
 
-- Send global chat to Everyone, or select a user for direct chat.
+- Click a person in the left list to open a private chat, or **Group chat** (below the list) to message everyone. The group chat never shows private messages.
 - A direct message becomes Delivered after the recipient Agent sends its application receipt.
-- Select a recipient, choose a file and share it. The recipient accepts or rejects the offer.
+- In a private chat, use the paperclip next to the message box (or drag a file onto the chat) and press Send. The recipient accepts or rejects the offer inside the chat.
 - Download becomes available after verification. Cancel ends an unfinished transfer.
 - Stop agents with Ctrl+C, then stop the server. A new login starts a fresh session.
 
