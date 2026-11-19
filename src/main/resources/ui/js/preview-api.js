@@ -1,14 +1,31 @@
 'use strict';
 
 // In-memory adapter for UI development. Member 3's Java client will replace it.
+// Fictional people reply on timers so both sides of a conversation can be seen.
 window.previewApi = (() => {
   let session = 0;
   let transferId = 0;
+  let messageId = 0;
+  let replyIndex = 0;
+  const people = [{ id: 'b', name: 'Binh' }, { id: 'c', name: 'Chi' }];
+  const replies = ['Got it, thanks!', 'Sounds good to me.', 'Let me check and get back to you.', 'Nice, see you at the demo.'];
   const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
   const refresh = () => updateState({});
 
   function requireConnection() {
     if (uiState.connection !== 'ONLINE') throw new Error('Please wait until you are back online.');
+  }
+
+  function receive(sender, target, text) {
+    uiState.messages.push({ id: `preview-in-${++messageId}`, text, target, sender, status: 'Received' });
+    refresh();
+  }
+
+  async function reply(currentSession, target) {
+    await wait(1100);
+    if (currentSession !== session || uiState.connection !== 'ONLINE') return;
+    const sender = target || people[replyIndex % people.length].id;
+    receive(sender, target, replies[replyIndex++ % replies.length]);
   }
 
   async function runTransfer(transfer) {
@@ -28,7 +45,7 @@ window.previewApi = (() => {
     }
   }
 
-  return {
+  const api = {
     async login(name) {
       const currentSession = ++session;
       updateState({ connection: 'CONNECTING' });
@@ -37,7 +54,13 @@ window.previewApi = (() => {
       updateState({ connection: 'AUTHENTICATING' });
       await wait(300);
       if (currentSession !== session) return;
-      updateState({ connection: 'ONLINE', user: name, users: [{ id: 'b', name: 'Binh' }, { id: 'c', name: 'Chi' }] });
+      updateState({
+        connection: 'ONLINE', user: name, users: people.map(person => ({ ...person })),
+        messages: [
+          { id: `preview-in-${++messageId}`, text: 'Hi everyone, the group chat is open.', target: '', sender: 'c', status: 'Received' },
+          { id: `preview-in-${++messageId}`, text: 'Can you send me the slides for Friday?', target: 'b', sender: 'b', status: 'Received' }
+        ]
+      });
     },
     logout() {
       session++;
@@ -69,17 +92,26 @@ window.previewApi = (() => {
         message.status = 'Delivered';
         refresh();
       }
+      reply(currentSession, target);
     },
     transfers(file, target) {
       requireConnection();
       if (!target) throw new Error('Choose a person before sharing a file.');
       const recipient = uiState.users.find(user => user.id === target);
-      uiState.transfers.push({ id: ++transferId, name: file.name, state: 'OFFERED', progress: 0, direction: 'SEND', recipientName: recipient?.name });
+      const transfer = { id: ++transferId, name: file.name, size: file.size, state: 'OFFERED', progress: 0,
+        direction: 'SEND', recipientName: recipient?.name, peer: target };
+      uiState.transfers.push(transfer);
       refresh();
+      // The fictional recipient accepts after a moment.
+      const currentSession = session;
+      wait(1200).then(() => {
+        if (currentSession === session && uiState.connection === 'ONLINE' && transfer.state === 'OFFERED') api.accept(transfer);
+      });
     },
-    incoming() {
+    incoming(peer) {
       requireConnection();
-      uiState.transfers.push({ id: ++transferId, name: 'project-notes.txt', state: 'OFFERED', progress: 0, direction: 'RECEIVE' });
+      uiState.transfers.push({ id: ++transferId, name: 'project-notes.txt', size: 18432, state: 'OFFERED', progress: 0,
+        direction: 'RECEIVE', peer: peer || people[0].id });
       refresh();
     },
     accept(transfer) {
@@ -102,4 +134,5 @@ window.previewApi = (() => {
       }
     }
   };
+  return api;
 })();

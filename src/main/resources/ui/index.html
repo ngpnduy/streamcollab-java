@@ -4,49 +4,152 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StreamCollab</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="StreamCollab home"><span class="brand-mark">S</span><span>StreamCollab</span></a>
-    <span id="connection" class="connection"><i></i> Offline</span>
-  </header>
-  <div class="preview-note"><strong id="mode-title">Local Java agent</strong><span id="mode-note">Login and chat use the local agent. File transfer and presence are unavailable.</span></div>
-  <main>
-    <section id="login-panel" class="login-card">
-      <h1>Connect to server</h1>
-      <p id="login-description">Connect through the Java agent running on this computer.</p>
-      <form id="login">
-        <div id="server-fields">
-          <label for="server-host">Server host</label><input id="server-host" required maxlength="253" value="localhost">
-          <label for="server-port">TCP port</label><input id="server-port" type="number" required min="1" max="65535" value="9000">
-          <label for="password">Password</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password">
+  <div id="mode-banner" class="mode-banner" hidden><strong id="mode-title">Local Java agent</strong> <span id="mode-note"></span></div>
+  <main id="app">
+    <section id="login-panel" class="login" aria-labelledby="login-title">
+      <div class="login-art">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">S</span><span>StreamCollab</span></div>
+        <svg class="network" viewBox="0 0 360 280" role="img" aria-label="Four computers exchanging messages through one server">
+          <g class="links">
+            <path id="link-a" d="M58 58 L180 140"/>
+            <path id="link-b" d="M302 58 L180 140"/>
+            <path id="link-c" d="M58 222 L180 140"/>
+            <path id="link-d" d="M302 222 L180 140"/>
+          </g>
+          <g class="packets">
+            <circle r="4.5" class="packet up"><animateMotion dur="2.6s" repeatCount="indefinite" begin="0s"><mpath href="#link-a"/></animateMotion></circle>
+            <circle r="4.5" class="packet down"><animateMotion dur="2.6s" repeatCount="indefinite" begin="-1.7s" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#link-b"/></animateMotion></circle>
+            <circle r="4.5" class="packet down"><animateMotion dur="2.6s" repeatCount="indefinite" begin="-1.1s" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#link-c"/></animateMotion></circle>
+            <circle r="4.5" class="packet up"><animateMotion dur="2.6s" repeatCount="indefinite" begin="-0.5s"><mpath href="#link-d"/></animateMotion></circle>
+          </g>
+          <g class="clients">
+            <circle cx="58" cy="58" r="24" class="tone-0"/><text x="58" y="64">A</text>
+            <circle cx="302" cy="58" r="24" class="tone-2"/><text x="302" y="64">B</text>
+            <circle cx="58" cy="222" r="24" class="tone-4"/><text x="58" y="228">C</text>
+            <circle cx="302" cy="222" r="24" class="tone-1"/><text x="302" y="228">D</text>
+          </g>
+          <g class="server">
+            <rect x="146" y="110" width="68" height="60" rx="13"/>
+            <rect x="159" y="123" width="36" height="6" rx="3" class="slot"/>
+            <rect x="159" y="137" width="36" height="6" rx="3" class="slot"/>
+            <rect x="159" y="151" width="36" height="6" rx="3" class="slot"/>
+            <circle cx="203" cy="126" r="3" class="led"/>
+            <circle cx="203" cy="140" r="3" class="led"/>
+            <circle cx="203" cy="154" r="3" class="led"/>
+          </g>
+        </svg>
+        <div class="login-pitch">
+          <h2>Chat and share files with your team on the local network.</h2>
+          <p>Sign-in runs over TLS 1.3. Messages and files travel as encrypted UDP streams through your team's server.</p>
         </div>
-        <label for="username">Username</label><input id="username" required maxlength="128" autocomplete="username" placeholder="e.g. Alex"><button class="primary full-width">Continue</button>
-      </form>
-      <small id="login-help">With the development mock, use fictional credentials. <a href="/#preview=1">Open the separate UI preview</a>.</small>
+      </div>
+
+      <div class="login-form-wrap">
+        <h1 id="login-title">Sign in</h1>
+        <p id="login-description">Use the account your server admin created for you.</p>
+        <form id="login" class="login-form">
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" required maxlength="128" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. alice">
+          </div>
+          <div class="field" id="password-field">
+            <label for="password">Password</label>
+            <div class="password-box">
+              <input id="password" type="password" required maxlength="1024" autocomplete="current-password">
+              <button id="toggle-password" class="reveal" type="button" aria-label="Show password" aria-pressed="false" aria-controls="password">
+                <svg class="icon-eye" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a10.7 10.7 0 0 0 5.4-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+              </button>
+            </div>
+          </div>
+          <fieldset id="server-fields" class="server-fields">
+            <legend>Server</legend>
+            <div class="server-row">
+              <div class="field">
+                <label for="server-host">Address</label>
+                <input id="server-host" required maxlength="253" value="localhost" autocapitalize="off" spellcheck="false" placeholder="IP or host name">
+              </div>
+              <div class="field port">
+                <label for="server-port">TCP port</label>
+                <input id="server-port" type="number" required min="1" max="65535" value="9000" inputmode="numeric">
+              </div>
+            </div>
+          </fieldset>
+          <button id="login-submit" class="primary full-width">Sign in</button>
+        </form>
+        <p id="login-help" class="login-help">Just looking around? <a href="/#preview=1">Open the preview</a> with sample people.</p>
+      </div>
     </section>
-    <div id="workspace" hidden>
-      <aside class="people-panel panel">
-        <div class="panel-heading"><h2>People</h2><span id="online-count" class="count">0</span></div>
-        <div id="users" class="people-list"></div>
-        <div class="sidebar-actions"><button id="reconnect" class="quiet">Test reconnect</button><button id="logout" class="text-button">Sign out</button></div>
+
+    <div id="workspace" class="workspace" hidden>
+      <aside class="sidebar" aria-label="Conversations">
+        <div class="me">
+          <span id="me-avatar" class="avatar" aria-hidden="true"></span>
+          <div class="me-text">
+            <strong id="me-name"></strong>
+            <span id="connection" class="connection"><i></i> Offline</span>
+          </div>
+        </div>
+        <div class="sidebar-scroll">
+          <div class="section-heading"><h2>People</h2><span id="online-count" class="count">0</span></div>
+          <nav id="users" class="conversation-list" aria-label="Private chats"></nav>
+          <form id="direct-form" class="direct-form" hidden>
+            <label for="direct-user">Open a private chat by user ID</label>
+            <div class="direct-row"><input id="direct-user" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Exact user ID"><button class="quiet">Open</button></div>
+          </form>
+          <div class="section-heading group-heading"><h2>Everyone</h2></div>
+          <div id="global-slot" class="conversation-list"></div>
+        </div>
+        <div class="sidebar-actions"><button id="reconnect" class="text-button" type="button">Refresh</button><button id="logout" class="text-button" type="button">Sign out</button></div>
       </aside>
-      <section class="chat-panel panel">
-        <div class="panel-heading chat-heading"><h2 id="chat-title">Everyone</h2><label class="recipient-picker">Send to<select id="target"><option value="">Everyone</option></select></label></div>
-        <label id="direct-label" class="helper" hidden>Recipient user ID<input id="direct-user" maxlength="128" placeholder="Exact user ID"></label>
-        <div id="messages" class="messages" role="log" aria-live="polite"></div>
-        <form id="chat" class="composer"><label class="sr-only" for="text">Message</label><input id="text" required maxlength="2000" autocomplete="off" placeholder="Write a message…"><button class="primary">Send</button></form>
-      </section>
-      <section class="files-panel panel">
-        <div class="panel-heading"><h2>Files</h2></div>
-        <p class="helper">Choose a person, then share a file with them.</p>
-        <form id="file-form" class="file-form"><label class="file-picker" for="file"><span>Choose a file</span><small id="file-name">Nothing selected</small></label><input id="file" type="file" required><button class="primary full-width">Share file</button></form>
-        <button id="incoming" class="quiet full-width">Preview incoming file</button><div id="transfers" class="transfers" aria-live="polite"></div>
+
+      <section class="chat" aria-labelledby="chat-title">
+        <header class="chat-header">
+          <button id="back" class="icon-button back" type="button" aria-label="Back to conversations">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span id="chat-avatar" class="avatar" aria-hidden="true"></span>
+          <div class="chat-heading-text">
+            <h2 id="chat-title">Group chat</h2>
+            <p id="chat-subtitle"></p>
+          </div>
+          <button id="incoming" class="quiet small" type="button" hidden>Simulate incoming file</button>
+        </header>
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-labelledby="chat-title"></div>
+        <form id="chat" class="composer">
+          <div id="attachment" class="attachment" hidden>
+            <span class="attachment-icon" aria-hidden="true"></span>
+            <span class="attachment-text"><strong id="file-name"></strong><small id="file-size"></small></span>
+            <button id="clear-file" class="icon-button" type="button" aria-label="Remove attached file">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <p id="composer-note" class="composer-note" role="status"></p>
+          <div class="composer-row">
+            <button id="attach" class="icon-button attach" type="button" aria-label="Attach a file" title="Attach a file">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
+            </button>
+            <input id="file" class="file-input" type="file" tabindex="-1" aria-hidden="true">
+            <label class="sr-only" for="text">Message</label>
+            <textarea id="text" rows="1" maxlength="2000" autocomplete="off" placeholder="Message everyone"></textarea>
+            <button id="send" class="send" aria-label="Send">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4l17.4-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 0 0 1.4 1.1z"/></svg>
+            </button>
+          </div>
+        </form>
+        <div id="drop-zone" class="drop-zone" hidden><p>Drop the file to attach it</p></div>
       </section>
     </div>
     <p id="error" class="error" role="alert"></p>
   </main>
+
+  <template id="icon-file"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></template>
+  <template id="icon-group"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg></template>
+
   <script src="js/state.js"></script><script src="js/presentation.js"></script><script src="js/preview-api.js"></script><script src="js/api.js"></script><script src="js/app.js"></script>
 </body>
 </html>

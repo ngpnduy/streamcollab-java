@@ -229,8 +229,8 @@ Real MESSAGE_RECEIVED/recent_received now include target and conversation_kind.
 For a direct delivery target.user_id is the local recipient;
 conversation_peer_id is the authenticated sender. The UI uses sender_id as the
 direct conversation peer only after explicit DIRECT metadata is validated.
-Legacy test fixtures with no target remain in aggregate Recent activity with
-an unavailable-channel label. Real wire deliveries missing target are rejected.
+Legacy test fixtures with no target are shown in the group chat with an
+unavailable-channel label; they are never guessed into a private chat. Real wire deliveries missing target are rejected.
 
 Mock retains 256 unified events (journal configurable 2–4096). Expired,
 foreign, malformed or future cursors return 409:
