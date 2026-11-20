@@ -1,6 +1,6 @@
 # Windows re-run — 2026-11-20
 
-Status: PASS (with one documented environment workaround)
+Status: PASS (with one documented environment workaround; its cause was corrected on 2026-11-20, see below)
 
 - Case/system IDs: full JUnit suite (including `SystemAcceptanceTest`, `ServerEncryptedChatTest`), JavaScript UI tests
 - Commit: `1805bd1` (`main` after PR #6, final chat UI)
@@ -39,11 +39,14 @@ HttpClientImpl$SelectorManager -> Selector.open -> WEPollSelectorImpl -> PipeImp
 Caused by: java.net.SocketException: Invalid argument: connect  (UnixDomainSockets.connect0)
 ```
 
-On Windows the JDK builds a selector's wakeup pipe from a Unix-domain socket in the temporary directory. The account's
-profile path contains a space (`C:\Users\<first> <last>\...`), and the connect failed there. Pointing
-`jdk.net.unixdomain.tmpdir` at a path without spaces fixed it without any code change. This is a JDK/environment issue,
-not a StreamCollab defect. If the demo machine has a profile path with spaces, either set that property (or `TMP`/`TEMP`)
-or run the tests from an account without spaces in its path.
+On Windows the JDK builds a selector's wakeup pipe from a Unix-domain socket in the temporary directory.
+A standalone `Selector.open()` reproduced the failure on this machine, both inside and outside the tool sandbox, whenever
+the socket directory was `%TEMP%` or one of its subfolders, with the short (8.3) and the long profile path alike. The
+same call succeeded with `jdk.net.unixdomain.tmpdir` pointing at the project's `target/` folder, **although that path
+contains a space**. The first version of this record blamed the space in the profile path; that was wrong. The root
+cause inside `%TEMP%` was not identified (likely a local permission or filter on that folder). It is a JDK/environment
+issue, not a StreamCollab defect. Workaround: `-DargLine=-Djdk.net.unixdomain.tmpdir=target/uds`; the system runner
+now adds it automatically on Windows.
 
 ## Observations
 
@@ -63,6 +66,16 @@ or run the tests from an account without spaces in its path.
 | combined (5 % loss, 50 ms, 2 % dup., 3 % reorder) | 65 537 | 418 | 20 | 12 | 9 | PASS |
 
   Datagram counts differ slightly from macOS because thread/OS scheduling changes packet counts; the seeds are the same.
+- The 100 MiB file repeats one random 32 KiB block (= the agent chunk size), so it verifies size and integrity but not
+  chunk order. The 65 537-byte fault-suite files are fully random and do cover ordering under loss and reordering.
+
+## System runner on Windows (after the runner fix)
+
+`node scripts/run-member5-system-check.cjs --clients 2 --seed 20261115 --execute true` — **PASS** in about 10.6 minutes
+(`ServerEncryptedChatTest` 2/2, `SystemAcceptanceTest` 1/1). The runner passed
+`-DargLine=-Djdk.net.unixdomain.tmpdir=target/uds` and copied `system-acceptance.md`. Before the fix the runner could not
+work on this machine: Node.js 24 refuses to spawn `mvn.cmd` without a shell (`EINVAL`, checked directly), and without the
+`argLine` the two tests fail as described above. The 20-client mode was not run.
 
 ## Limits
 

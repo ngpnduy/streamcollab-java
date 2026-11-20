@@ -192,7 +192,8 @@ Fault profile used for the impaired-network runs (seed 20261115, each fault firs
 
 Full records: `docs/test-results/` (main run `2026-11-15-system-acceptance.md`, Windows re-run
 `2026-11-20-windows-rerun.md`). Limitations: all runs are on one machine over loopback; the fault injector is in-process,
-not a real lossy LAN; the browser UI was exercised with two users, not twenty.
+not a real lossy LAN; the browser UI was exercised with two users, not twenty; the 100 MiB file repeats one 32 KiB block,
+so chunk order is verified by the fully random fault-suite files rather than by the large file.
 
 # 7. Challenges and solutions
 

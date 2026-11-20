@@ -1,6 +1,20 @@
 # Member 5 executable-test preparation
 
-Status: all cases NOT RUN. These procedures become executable when the server, agents and approved HTTP bridge exist. They do not introduce a test dependency or assume launch commands.
+Status (updated 2026-11-20): the integrated system exists and most cases have recorded evidence. The table below
+keeps the original procedures; this status table says what was actually run and where the record is.
+
+| Case | Status | Evidence |
+|---|---|---|
+| M5-01, M5-02 | PASS (automated + browser) | `2026-11-15-system-acceptance.md`, `2026-11-14-member3-browser-file.md` |
+| M5-03 | Retry with the same request ID: PASS (unit). Rapid double-click on the final chat UI: NOT RUN | `member5-agent-api.test.js` |
+| M5-04 | PASS (unit, fake event endpoint); not forced against the live agent | `member5-agent-api.test.js` |
+| M5-05, M5-06, M5-07 | PASS (automated, seeded faults on the encrypted UDP path) | `2026-11-15-system-acceptance.md`, `2026-11-20-windows-rerun.md` |
+| M5-08 | PASS (20 sessions in one JVM) | `2026-11-14-member2-twenty-udp-sessions.md` |
+| M5-09 | PASS on macOS from a clean checkout; not repeated on Windows | `2026-11-15-system-acceptance.md` |
+
+Still NOT RUN on the redesigned UI (commit `e6ab172`): rapid double-click (M5-03), keyboard-only use and
+narrow-screen layout (workpack UI09/UI10). The large file of `SystemAcceptanceTest` repeats one 32 KiB block, so it
+proves size and integrity but not chunk order; use `generate-member5-fixtures.cjs` files (non-repeating) for that.
 
 Common setup: record commit, JDK/Maven/OS, configuration and accounts; start one server and isolated agents A/B/C using documented commands. Use distinct loopback HTTP ports and runtime directories. Never record passwords, API tokens or keys.
 

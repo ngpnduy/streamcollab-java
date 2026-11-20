@@ -2,6 +2,12 @@
 
 Baseline: Member 3 commit 749ee0d. Ngày chuẩn bị: 2026-11-07.
 
+> **Cập nhật 2026-11-20 — tài liệu lịch sử.** Trạng thái dưới đây là của ngày 07/11, trước khi tích hợp server thật.
+> Hiện tại: UI04 (mất kết nối thật) và UI08 (file thật, so SHA-256) đã PASS trong `docs/test-results/2026-11-15-system-acceptance.md`;
+> UI06 đã sửa (sender chỉ còn Cancel, có test `member5-offer.test.js`). UI giờ là bản chat của Member 2 (commit `e6ab172`);
+> UI02 (bấm Send liên tục), UI09 (màn hình hẹp) và UI10 (chỉ dùng bàn phím) **chưa chạy lại** trên bản UI mới.
+> Xem trạng thái hiện tại trong `docs/member5-manual-tests.md`.
+
 ## Kết quả có bằng chứng
 
 Chạy lại hai file `member5-agent-api.test.js` và `member5-ui-copy.test.js`: 10 tests pass, 0 fail. Các test dùng fake fetch/VM, không chứng minh trình duyệt hoặc server thật. Bao gồm bootstrap token, thiếu token, preview tường minh, RESYNC_REQUIRED, retry giữ request ID, early receipt, lọc hội thoại và nhãn tiến độ.

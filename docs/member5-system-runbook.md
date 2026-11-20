@@ -21,6 +21,18 @@ Artifacts include `run.json`, `result.md`, `test.log`, `system-acceptance.md` an
 seed and test names. Tests create disposable credentials and certificates and bind OS-assigned ports.
 Planned ports in the manual plan are not the executed test ports.
 
+Options: `--timeout-minutes N` (default 40; the full two-Agent suite took about 10 minutes on a Windows laptop).
+`run.json` records the exact Maven arguments, the timeout, which evidence files were copied and which were missing.
+
+### Windows
+
+On Windows the JDK opens each NIO selector (used by `java.net.http.HttpClient`) through a Unix-domain socket in the
+temporary directory. On some machines that fails inside `%TEMP%` with `Unable to establish loopback connection`.
+The runner therefore passes `-DargLine=-Djdk.net.unixdomain.tmpdir=target/uds` on Windows (relative to the project,
+so spaces in the checkout path do not matter); set `STREAMCOLLAB_UDS_TMPDIR` to use another folder. When running
+`mvn test` by hand, add the same `-DargLine=...` option. The runner starts `mvn.cmd` through the shell because current
+Node.js refuses to spawn `.cmd` files directly.
+
 ## Manual browser walkthrough
 
 Run the README setup with one server and two separate Agent processes.
@@ -47,3 +59,7 @@ until chat arrives, then permits retry and checks the recovered bytes.
 The 20-session suite checks concurrent login, presence, routing, unique deliveries, logout, heartbeat expiry,
 relogin and a bounded slow-consumer queue. All automated clients run on one machine, in one JVM.
 Browser acceptance and separate-process setup have their own evidence. No LAN capacity claim is inferred.
+The 100 MiB file in `SystemAcceptanceTest` repeats one random 32 KiB block, which equals the agent's chunk size, so it
+checks size, completion and integrity but cannot detect chunks written in the wrong order. Small files in the fault
+suite are fully random. For order-sensitive manual tests, generate non-repeating files with
+`node scripts/generate-member5-fixtures.cjs <chunk-bytes> [seed]`.
