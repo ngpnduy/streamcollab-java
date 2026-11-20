@@ -9,7 +9,7 @@ subtitle: "Assignment 1: Distributed Streaming-based Client-Server Collaboration
 |---|---|
 | Course | Computer Networks — Assignment 1 |
 | Team | Member 1 (protocol, reliable UDP) · Member 2 (server, integration) · Member 3 (Client Agent, security, HTTP) · Member 4 (file transfer, congestion control) · Member 5 (UI, system testing) — *fill in names and student IDs* |
-| Repository state | `main` + Member 2 integration branch, 2026-11-14 |
+| Repository state | `main` at `1805bd1` (CUBIC transport, final browser UI), 2026-11-20 |
 | Reproduce | Root `README.md` (setup, run, tests); evidence in `docs/test-results/` |
 
 </div>
@@ -35,8 +35,8 @@ the **Java relay server**.
 | `shared.protocol`, `shared.transport` | Member 1 | Wire layout, segmentation, ACK/retry, streams, receiver credit, UDP workers |
 | `shared.security`, `client.connection`, `client.app`, `client.chat`, `client.httpbridge` | Member 3 | AES-GCM sessions, TLS supervisor, login/bind client, chat service, local HTTP bridge |
 | `server.*` | Member 2 | TLS control server, accounts, sessions, presence, routing, file relay, UDP adapter wiring |
-| `client.files`, `shared.congestion` | Member 4 | Chunked file service with SHA-256 verification, per-session AIMD controller |
-| `src/main/resources/ui` | Member 5 | HTML/CSS/vanilla JavaScript interface |
+| `client.files`, `shared.congestion` | Member 4 | Chunked file service with SHA-256 verification, per-session CUBIC controller (AIMD kept for comparison) |
+| `src/main/resources/ui` | Member 5 (design, tests), Member 2 (final chat layout) | HTML/CSS/vanilla JavaScript interface: conversation list, group chat, private chats with inline file transfers and progress |
 
 **Server concurrency and state ownership.** The server runs on Java 21 virtual threads. One thread accepts TLS
 connections and each connection is served on its own virtual thread (bounded by `max_control_connections`). One UDP
@@ -149,9 +149,17 @@ completion: the sender reaches COMPLETED only after the recipient verified size 
 - **Flow control.** The receiver advertises an absolute credit (free event slots and reassembly slots); the sender keeps
   outstanding distinct fragments below it. The server's lanes hold one event slot until the handler finishes, so a slow
   relay propagates backpressure to the sending client.
-- **Congestion control (Member 4).** One AIMD controller per authenticated session on both sides: 1200-byte unit, initial
-  window 10 datagrams, slow start then additive increase, one halving per recovery epoch, minimum 2; token-bucket pacing at
-  window / smoothed RTT with a 2-datagram burst. Discards are not losses; late ACKs of lost packets do not grow the window.
+- **Congestion control (Members 4 and 1).** One **CUBIC** controller (RFC 9438, sections 4.2–4.8) per authenticated
+  peer on both client and server. Window values are wire bytes with a 1200-byte unit; the initial window is 10 datagrams.
+  Reno slow start runs until the first loss; afterwards the window follows
+  W(t) = C·(t − K)³ + W_max with C = 0.4 and β = 0.7, together with the Reno-friendly estimate so CUBIC is never slower
+  than AIMD. A loss starts one recovery epoch (window × β, fast convergence lowers W_max); an RTO collapses the window to
+  one datagram. Application-limited time is excluded from the cubic epoch so idle chat sessions do not inflate the window.
+  Sending is paced by a two-datagram token bucket refilled at window / smoothed RTT. Discards are not losses, and late ACKs
+  of packets already declared lost do not grow the window. The earlier AIMD controller remains in
+  `shared.congestion` for comparison tests.
+- **Flow control vs. congestion control.** Receiver credit protects the *receiver's* buffers; the congestion window
+  protects the *network path*. The sender's limit is the minimum of both.
 
 ![Packet lifecycle in the transport](img/transport-packet.png){width=55%}
 
@@ -160,16 +168,31 @@ completion: the sender reaches COMPLETED only after the recipient verified size 
 | Test | Scope | Result |
 |---|---|---|
 | `ServerTwentyUdpSessionsTest` (Member 2) | 20 real TLS + encrypted UDP sessions, real server | 20/20 logins; 380 global deliveries with 0 duplicates; 10 DMs, 0 misrouted, 10/10 delivered receipts; concurrent logout (2) + silent loss (2) cleaned up in ≈2.8 s, peers 20 → 16; reconnect with new sessions; slow receiver held at 64 queued + 16 in flight, then `SLOW_CONSUMER`, 18/18 others received all 300 messages |
-| `ServerEncryptedChatTest` (Members 1/2/3/4) | Two Client Agents over the HTTP API and real UDP | Login, lost bind reply, DM + receipt, global chat, file transfer with SHA-256, reject/cancel/disconnect, chat while a file fragment is lost (AIMD loss callback) |
-| Whole JUnit suite + checks | All modules | 78/78 JUnit methods (incl. 1000-pair duplicate race, deadline races, slow consumer), 20 transport/agent checks, 23 UI tests |
+| `ServerEncryptedChatTest` (Members 1/2/3/4) | Two Client Agents over the HTTP API and real UDP | Login, lost bind reply, DM + receipt, global chat, file transfer with SHA-256, reject/cancel/disconnect, chat while a file fragment is lost (congestion loss callback) |
+| `SystemAcceptanceTest` (Member 5 runner) | Real loopback HTTP + TLS + encrypted UDP with CUBIC, disk-backed files, seeded fault injection on the encrypted UDP path | Files of 0, 32 767, 32 768, 32 769 B and 100 MiB match by SHA-256; 5 % loss, 50 ms delay, 3 % duplication, 5 % reordering and a combined profile all pass while direct chat continues |
+| Whole JUnit suite + checks | All modules | 84/84 JUnit methods (macOS 2026-11-15 and Windows 11 2026-11-20), 14 transport checks, Member 3 stage checks, 24 UI tests |
 | `ServerTwentyClientsTest` | 20 TLS logins + routing with in-memory UDP | pass |
 | Member 1 transport checks | Segmentation, ACK, retry scheduling, teardown, bound sessions | pass (`scripts/check-member1.sh`) |
 | Member 3 stage tests | TLS supervisor, UDP crypto, chat service (638 assertions), HTTP bridge, agent | pass |
-| Member 4 suite | File service, storage locks, AIMD, relay compatibility | pass; browser file E2E pending |
+| Member 4 suite | File service, storage locks, congestion controllers, relay compatibility | pass |
+| Browser, separate processes | One server + two agents started with the README commands, Chrome | Login, direct chat, upload, accept, verified download (SHA-256 match), reject, cancel, logout |
 | Manual script run (Member 2) | `run-server.sh` + two `run-agent.sh` processes | alice ↔ bob: DM delivered, global received, clean logout on shutdown |
 
-Full records: `docs/test-results/`. Limitations: the 20-session run is loopback in one JVM; LAN runs, the browser UI under
-20 users and impaired-network runs (loss/delay/duplication/reordering with a fixed seed) are scheduled with Member 5.
+Fault profile used for the impaired-network runs (seed 20261115, each fault first alone, then combined):
+
+| Profile | Loss | Delay | Duplicate | Reorder | Datagrams sent / affected | Result |
+|---|---:|---:|---:|---:|---|---|
+| loss | 5 % | – | – | – | 287 / 18 dropped | SHA-256 match |
+| delay | – | 50 ms | – | – | 283 / 0 | SHA-256 match |
+| duplicate | – | – | 3 % | – | 224 / 5 duplicated | SHA-256 match |
+| reorder | – | – | – | 5 % | 229 / 15 reordered | SHA-256 match |
+| combined | 5 % | 50 ms | 2 % | 3 % | 416 / 20 dropped, 12 dup., 9 reord. | SHA-256 match |
+
+![Final browser UI (preview mode with sample data): conversation list, private chat with delivery status, and an incoming file with Accept/Cancel and a progress bar. Real transfers show the same bubbles driven by the agent's events.](img/ui-chat.jpg){width=92%}
+
+Full records: `docs/test-results/` (main run `2026-11-15-system-acceptance.md`, Windows re-run
+`2026-11-20-windows-rerun.md`). Limitations: all runs are on one machine over loopback; the fault injector is in-process,
+not a real lossy LAN; the browser UI was exercised with two users, not twenty.
 
 # 7. Challenges and solutions
 
@@ -182,6 +205,7 @@ Full records: `docs/test-results/`. Limitations: the 20-session run is loopback 
 | **Duplicate and racing receipts.** Concurrent retries were delivered twice; a receipt after the deadline was accepted; two senders with the same local ID collided (found in code review). | Atomic claim of (session, message_id); deadline checked when the receipt arrives; delivery IDs `sender:message_id`; exactly-once completion with `remove(key, value)`. |
 | **Slow consumers.** A recipient that stops reading made queues grow or silently dropped global messages. | Bounded per-recipient window + queue; overflow disconnects that client (`SLOW_CONSUMER`); measured with 20 sessions. |
 | **Lost bind reply / NAT rebinding.** | The client retries the identical bind; the server replays its cached reply; a fresh proof can move the endpoint. |
+| **Slow paced dispatch.** With CUBIC pacing, a 100 MiB file stalled because queued traffic only re-checked the token bucket on the 20 ms idle poll. | Send-worker completion now wakes the peer loop and queued traffic re-checks pacing every millisecond; the 100 MiB run then completed. |
 | **Teardown races.** Closing sockets before the peer loop stopped printed errors on Windows (Member 3). | Ordered shutdown: stop peer owners, then workers, then erase keys; closed ports reject offers under the lifecycle lock. |
 
 # 8. Setup, demo and limitations
@@ -192,5 +216,5 @@ agents, browser). Known limitations:
 - Single relay server, no persistence: accounts load at startup; sessions, chat history and transfers do not survive a
   restart; no transfer resume.
 - The server decrypts traffic (client↔server encryption only); development CA, not a public PKI.
-- AIMD is a baseline controller, not full TCP Reno/CUBIC; no throughput benchmark is claimed.
-- Evidence so far is single-machine (loopback); a LAN run and impaired-network runs are pending.
+- CUBIC is implemented for our UDP transport only; no TCP wire compatibility, ECN, or throughput/fairness benchmark is claimed.
+- Evidence is single-machine (loopback) with simulated impairments; a multi-machine LAN run is not part of the recorded evidence.
