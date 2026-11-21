@@ -163,7 +163,7 @@ completion: the sender reaches COMPLETED only after the recipient verified size 
 | `ServerEncryptedChatTest` (Members 1/2/3/4) | Two Client Agents over the HTTP API and real UDP | Login, lost bind reply, DM + receipt, global chat, file transfer with SHA-256, reject/cancel/disconnect, chat while a file fragment is lost (AIMD loss callback) |
 | Whole JUnit suite + checks | All modules | 78/78 JUnit methods (incl. 1000-pair duplicate race, deadline races, slow consumer), 20 transport/agent checks, 23 UI tests |
 | `ServerTwentyClientsTest` | 20 TLS logins + routing with in-memory UDP | pass |
-| Member 1 transport checks | Segmentation, ACK, retry scheduling, teardown, bound sessions | pass (`scripts/check-member1.sh`) |
+| Member 1 transport checks | Segmentation, ACK, retry scheduling, teardown, bound sessions | pass (`scripts/check-transport.sh`) |
 | Member 3 stage tests | TLS supervisor, UDP crypto, chat service (638 assertions), HTTP bridge, agent | pass |
 | Member 4 suite | File service, storage locks, AIMD, relay compatibility | pass; browser file E2E pending |
 | Manual script run (Member 2) | `run-server.sh` + two `run-agent.sh` processes | alice ↔ bob: DM delivered, global received, clean logout on shutdown |

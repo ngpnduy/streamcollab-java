@@ -79,7 +79,7 @@ class SessionStorageConcurrencyTest {
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         assertTrue(exited.waitFor(5, TimeUnit.SECONDS));
         Path abandoned = Files.createDirectory(storageRoot.resolve("file-session-p" + exited.pid() + "-regression"));
-        Files.createFile(abandoned.resolve(".member4-owner"));
+        Files.createFile(abandoned.resolve(".streamcollab-owner"));
         Path ready = root.resolve("ready");
         Path release = root.resolve("release");
         // A second JVM holds the dead owner's marker to model a delayed OS unlock,

@@ -1,0 +1,44 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\definecolor{ink}{HTML}{17324D}
+\definecolor{pale}{HTML}{EEF4F8}
+\definecolor{teal}{HTML}{177E89}
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small,>=Latex,
+ box/.style={draw=ink,rounded corners=3pt,fill=pale,align=center,minimum height=1cm,text width=3cm},
+ arrow/.style={-{Latex[length=2mm]},draw=ink,thick},
+ both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=ink,thick},
+ label/.style={font=\sffamily\footnotesize,align=center,fill=white,inner sep=2pt},
+ note/.style={font=\sffamily\footnotesize,align=center,text=ink}]
+\node[box,text width=3cm,minimum height=.7cm] at (0,0) {Sender Agent};
+\draw[dashed,ink!45] (0,-.4) -- (0,-13.1);
+\node[box,text width=3cm,minimum height=.7cm] at (7,0) {Server file relay};
+\draw[dashed,ink!45] (7,-.4) -- (7,-13.1);
+\node[box,text width=3cm,minimum height=.7cm] at (14,0) {Receiver Agent};
+\draw[dashed,ink!45] (14,-.4) -- (14,-13.1);
+\draw[arrow] (0,-0.95) -- node[label,above,text width=6.3cm] {FILE\_OFFER: ID, recipient, size, hash} (7,-0.95);
+\draw[arrow] (7,-1.6) -- node[label,above,text width=6.3cm] {FILE\_OFFER: authenticated sender} (14,-1.6);
+\draw[ink!50,rounded corners] (-1.9,-2.05) rectangle (15.9,-3.05);\node[note,anchor=west,fill=white] at (-1.7,-2.05) {\textbf{Alternative: reject offer}};
+\draw[arrow,dashed] (14,-2.65) -- node[label,above,text width=6.3cm] {FILE\_REJECT} (7,-2.65);
+\draw[arrow,dashed] (7,-2.65) -- node[label,above,text width=6.3cm] {FILE\_REJECT} (0,-2.65);
+\node[note,anchor=west] at (-1.7,-3.45) {\textbf{Accepted path}};
+\draw[arrow,dashed] (14,-4.05) -- node[label,above,text width=6.3cm] {FILE\_ACCEPT} (7,-4.05);
+\draw[arrow,dashed] (7,-4.05) -- node[label,above,text width=6.3cm] {FILE\_ACCEPT} (0,-4.05);
+\draw[ink!50,rounded corners] (-1.9,-4.5) rectangle (15.9,-6.65);\node[note,anchor=west,fill=white] at (-1.7,-4.5) {\textbf{Loop: each chunk on the FILE stream}};
+\draw[arrow] (0,-5.2) -- node[label,above,text width=6.3cm] {Binary FILE\_CHUNK: ID, index, offset, bytes} (7,-5.2);
+\draw[arrow] (7,-5.85) -- node[label,above,text width=6.3cm] {Binary FILE\_CHUNK} (14,-5.85);
+\node[note,text width=14cm] at (7,-6.35) {Per hop: fragmentation, ACKs, selective retry and bounded backpressure.};
+\draw[arrow] (0,-7.25) -- node[label,above,text width=6.3cm] {FILE\_FINISH} (7,-7.25);
+\draw[arrow] (7,-7.9) -- node[label,above,text width=6.3cm] {FILE\_FINISH} (14,-7.9);
+\node[box,text width=3.6cm,minimum height=.8cm] at (14,-8.65) {Verify size and SHA-256\\of the disk file};
+\draw[ink!50,rounded corners] (-1.9,-9.3) rectangle (16.1,-11.95);\node[note,anchor=west,fill=white] at (-1.7,-9.3) {\textbf{If size and hash match}};
+\draw[arrow,dashed] (14,-10) -- node[label,above,text width=6.3cm] {FILE\_COMPLETE: verified SHA-256} (7,-10);
+\draw[arrow,dashed] (7,-10) -- node[label,above,text width=6.3cm] {FILE\_COMPLETE: sender completes} (0,-10);
+\draw[dashed,ink!50] (-1.9,-10.5) -- (16.1,-10.5);\node[note,anchor=west,fill=white] at (-1.7,-10.7) {\textbf{Otherwise: fail, no partial download}};
+\draw[arrow,dashed] (14,-11.5) -- node[label,above,text width=6.3cm] {FILE\_CANCEL: failure reason} (7,-11.5);
+\draw[arrow,dashed] (7,-11.5) -- node[label,above,text width=6.3cm] {FILE\_CANCEL: failure reason} (0,-11.5);
+\node[note,text width=15cm] at (7,-12.65) {Either participant may cancel before completion. Terminal states are final.\\Receiver download becomes available only after local verification.};
+\end{tikzpicture}
+\end{document}

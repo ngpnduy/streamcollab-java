@@ -2,7 +2,7 @@
 
 Owner: Member 1; security review by Member 3; congestion review by Member 4.
 
-Version 1 is implemented by the shared protocol and transport packages. Run `bash scripts/check-member1.sh` at the project root for the standalone checks. See the [stream lifecycle](diagrams/transport-stream.mmd) and [packet lifecycle](diagrams/transport-packet.mmd).
+Version 1 is implemented by the shared protocol and transport packages. Run `bash scripts/check-transport.sh` at the project root for the standalone checks. See the [stream lifecycle](diagrams/transport-stream.mmd) and [packet lifecycle](diagrams/transport-packet.mmd).
 
 ## Transport channels
 
@@ -158,7 +158,7 @@ is a nonnegative epoch-millisecond integer. HTTP renders it as an ISO timestamp.
 This is a shared schema extension for Members 1/2 to review when integrating
 server routing; older deliveries without target are rejected by the new codec.
 It does not change the packet layout or fabricate a LOGIN_OK/binding schema.
-See [Client Agent handoff](member3-stage6-client-agent.md) for the provider seam,
+See [Client Agent handoff](client-agent.md) for the provider seam,
 receipt boundary, heartbeat defaults and exact HTTP/UI payloads.
 
 

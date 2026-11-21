@@ -1,0 +1,31 @@
+sequenceDiagram
+  participant A as Sender Agent
+  participant S as Server file relay
+  participant B as Receiver Agent
+  A->>S: FILE_OFFER (recipient, ID, size, chunk size, SHA-256)
+  S->>B: FILE_OFFER (authenticated sender)
+  alt Reject
+    B->>S: FILE_REJECT
+    S->>A: FILE_REJECT
+  else Accept
+    B->>S: FILE_ACCEPT
+    S->>A: FILE_ACCEPT
+    loop Each chunk on an independent FILE stream
+      A->>S: Binary FILE_CHUNK (ID, index, offset, bytes)
+      S->>B: Binary FILE_CHUNK
+      Note over A,B: Per-hop fragmentation, ACK, selective retry and backpressure
+    end
+    A->>S: FILE_FINISH
+    S->>B: FILE_FINISH
+    B->>B: Validate size and SHA-256 of disk file
+    alt Hash matches
+      B->>S: FILE_COMPLETE (verified SHA-256)
+      S->>A: FILE_COMPLETE
+      Note over A,B: Receiver can download; sender now reports COMPLETED
+    else Invalid file
+      B->>S: FILE_CANCEL (failure reason)
+      S->>A: FILE_CANCEL
+      Note over A,B: FAILED, no partial download
+    end
+  end
+  Note over A,B: Either participant may cancel before completion; terminal states are final

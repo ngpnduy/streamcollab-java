@@ -1,0 +1,62 @@
+\documentclass[final]{hcmut-report}
+\usepackage{array,longtable,tabularx,enumitem,float,listings,xcolor,xurl}
+\usepackage[nameinlink]{cleveref}
+\lstdefinestyle{java}{language=Java,basicstyle=\fontsize{8.5}{10}\selectfont\ttfamily,
+ keywordstyle=\bfseries,commentstyle=\itshape\color{gray},numbers=left,
+ numberstyle=\tiny\color{gray},numbersep=6pt,xleftmargin=1.8em,
+ frame=single,breaklines=true,keepspaces=true,showstringspaces=false,
+ columns=fullflexible,tabsize=4,aboveskip=6pt,belowskip=4pt}
+% Self-contained exact source excerpts; source locations are in code/manifest.json.
+\newcommand{\listjava}[4]{\par\noindent\begin{minipage}{\linewidth}\lstinputlisting[style=java,firstnumber=#2,caption={#3},label={#4}]{code/#1}\end{minipage}\par\smallskip}
+\newcommand{\code}[1]{{\small\nolinkurl{#1}}}
+% Replace a placeholder simply by adding the named image to graphics/.
+\newcommand{\reportfigure}[4]{%
+ \begin{figure}[!htbp]\centering
+ \IfFileExists{graphics/#1}{\includegraphics[width=\linewidth,height=13.8cm,keepaspectratio]{graphics/#1}}{%
+ \fbox{\begin{minipage}[c][2.7cm][c]{0.92\linewidth}\centering
+ \textbf{Figure placeholder}\\[4pt]\small\code{graphics/#1}\\[4pt]#3
+ \end{minipage}}}
+ \caption{#2}\label{#4}\end{figure}}
+\setcounter{tocdepth}{2}
+\setstretch{1.08}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\setlist{nosep,leftmargin=*}
+\setlength{\LTpre}{4pt}\setlength{\LTpost}{4pt}
+\captionsetup{font=small,skip=4pt}
+\coursename{CO3094 - Computer Networks (Lab)}
+\reporttype{Assignment 1 Report \\ Class: CC04 \\}
+\title{Distributed Streaming-based Client-Server Collaboration Application}
+\advisor{& Hoàng Lê Hải Thanh &}
+\stuname{%
+ & Nguyễn Xuân An & 2452023 \\
+ & Kiều Gia Bảo & 2410236 \\
+ & Nguyễn Đức Trung & 2413702 \\
+ & Trần Thanh Nguyên & 2352839 \\
+ & Nguyễn Phước Nhật Duy & 2452205 \\
+}
+\begin{document}
+\coverpage
+% latexmk performs the repeated passes needed to populate this file-based TOC.
+\tableofcontents
+\clearpage
+\section*{Team Workload}\addcontentsline{toc}{section}{Team Workload}
+\input{chapters/workload}
+\section{Scope and Architecture}\input{chapters/introduction}
+\section{Protocol Specification}\input{chapters/protocol}
+\section{Reliability, Flow and Congestion Control}\input{chapters/transport}
+\section{Concurrency and Resource Ownership}\input{chapters/concurrency}
+\section{File Integrity and Security}\input{chapters/security-files}
+\section{Experiments and Requirement Coverage}\input{chapters/evaluation}
+\clearpage
+\section{Challenges, Solutions and Limitations}{\small\setstretch{1.05}\input{chapters/reflection}\par}
+\clearpage
+\appendix
+\section{Source Evidence Index}\input{chapters/code}
+\bibliographystyle{plain}\bibliography{refs/references}
+\end{document}

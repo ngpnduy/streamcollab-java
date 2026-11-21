@@ -1,0 +1,37 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\definecolor{ink}{HTML}{17324D}
+\definecolor{pale}{HTML}{EEF4F8}
+\definecolor{teal}{HTML}{177E89}
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small,>=Latex,
+ box/.style={draw=ink,rounded corners=3pt,fill=pale,align=center,minimum height=1cm,text width=3cm},
+ arrow/.style={-{Latex[length=2mm]},draw=ink,thick},
+ both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=ink,thick},
+ label/.style={font=\sffamily\footnotesize,align=center,fill=white,inner sep=2pt},
+ note/.style={font=\sffamily\footnotesize,align=center,text=ink}]
+\node[box,text width=3cm,minimum height=.7cm] at (0,0) {Alice Agent};
+\draw[dashed,ink!45] (0,-.4) -- (0,-11.4);
+\node[box,text width=3cm,minimum height=.7cm] at (7,0) {Server};
+\draw[dashed,ink!45] (7,-.4) -- (7,-11.4);
+\node[box,text width=3cm,minimum height=.7cm] at (14,0) {Bob Agent};
+\draw[dashed,ink!45] (14,-.4) -- (14,-11.4);
+\node[note,text width=13cm] at (7,-.8) {TLS setup validates the server certificate and hostname; Bob performs the same login/bind.};
+\draw[arrow] (0,-1.5) -- node[label,above,text width=6.3cm] {HELLO} (7,-1.5);
+\draw[arrow,dashed] (7,-2.15) -- node[label,above,text width=6.3cm] {HELLO\_ACK: version, port, timers} (0,-2.15);
+\draw[arrow] (0,-2.8) -- node[label,above,text width=6.3cm] {LOGIN: credentials inside TLS} (7,-2.8);
+\draw[arrow,dashed] (7,-3.45) -- node[label,above,text width=6.3cm] {LOGIN\_OK: session + key material} (0,-3.45);
+\draw[arrow] (0,-4.1) -- node[label,above,text width=6.3cm] {Encrypted UDP\_BIND: nonce + proof} (7,-4.1);
+\draw[arrow,dashed] (7,-4.75) -- node[label,above,text width=6.3cm] {UDP\_BIND\_OK} (0,-4.75);
+\draw[arrow] (0,-5.65) -- node[label,above,text width=6.3cm] {CHAT\_SEND: DIRECT Bob, ID, text} (7,-5.65);
+\draw[arrow,dashed] (7,-6.3) -- node[label,above,text width=6.3cm] {Transport ACK: hop receipt} (0,-6.3);
+\draw[arrow,dashed] (7,-6.95) -- node[label,above,text width=6.3cm] {CHAT\_RECEIPT: ACCEPTED\_BY\_SERVER} (0,-6.95);
+\draw[arrow] (7,-7.6) -- node[label,above,text width=6.3cm] {CHAT\_DELIVER: sender + delivery ID} (14,-7.6);
+\draw[arrow,dashed] (14,-8.25) -- node[label,above,text width=6.3cm] {Transport ACK: hop receipt} (7,-8.25);
+\draw[arrow,dashed] (14,-8.9) -- node[label,above,text width=6.3cm] {CHAT\_RECEIPT: DELIVERED\_TO\_RECIPIENT} (7,-8.9);
+\draw[arrow,dashed] (7,-9.55) -- node[label,above,text width=6.3cm] {CHAT\_RECEIPT: DELIVERED\_TO\_RECIPIENT} (0,-9.55);
+\node[note,text width=14cm] at (7,-10.7) {Application receipts are themselves reliable UDP messages; their ACKs are omitted.\\ACK/receipt arrival order may differ. Recipient delivery does not mean a human has read the message.};
+\end{tikzpicture}
+\end{document}

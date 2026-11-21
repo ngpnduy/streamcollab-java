@@ -1,0 +1,26 @@
+\subsection{Owners, queues and execution contexts}
+\begin{table}[!htbp]\centering\small
+\caption{Concurrency boundaries and protection mechanisms.}
+\begin{tabularx}{\linewidth}{@{}p{3cm} X X@{}}\toprule
+Component & State / execution owner & Safety rule \\\midrule
+PeerLoop & One loop per peer: sequences, ACKs, pending sends, timers, controller. & Other threads submit bounded commands; they do not mutate PeerState. \\
+UDP send worker & Socket writes and bounded result queue. & Reports success/failure; PeerLoop alone commits transport state. \\
+TLS control server & Virtual thread per admitted connection. & Admission semaphore and handshake/read timeouts. \\
+Inbound\allowbreak Dispatcher & One serial lane per (session, stream). & Bounded FIFO and atomic drain flag; separate lanes run concurrently. \\
+SessionManager & Shared session registry. & Registry lock; listeners execute after unlock. \\
+ChatRouter & Pending direct receipts. & Atomic conditional removal resolves receipt-versus-timeout once. \\
+FileService & Per-transfer state and disk work. & Per-transfer synchronization and bounded workers; no disk I/O on PeerLoop. \\\bottomrule
+\end{tabularx}\end{table}
+
+Listing~\ref{lst:loop} shows receive admission, write-result processing, timeout work and dispatch serialized by the same owner. A socket write result means local I/O success/failure, not remote receipt. An ACK can arrive before the worker's success event is consumed; \code{PeerDispatcher} remembers this early ACK and applies it after tracking the successful write. Otherwise the ACK would be lost or counters could become inconsistent.
+\listjava{peer-loop.java}{239}{PeerLoop: serialized receive, I/O result, timer and dispatch processing.}{lst:loop}
+
+Virtual threads allow straightforward blocking handlers without a single slow file handler stopping every session. They do not make shared state safe or memory unlimited. A lane's atomic flag permits at most one drain; after clearing it, the drain rechecks the queue to avoid stranding work submitted at the boundary:
+\listjava{lane.java}{250}{InboundDispatcher: close the empty-queue/flag-reset race.}{lst:lane}
+
+\reportfigure{concurrency.pdf}{Single-owner transport state and independent application lanes.}{See diagrams/concurrency.tex.}{fig:concurrency}
+
+\subsection{Bounds, overload and shutdown}
+Per peer, the transport admits at most 32 pending messages, 1 MiB pending payload and 1024 scheduled fragments. A server lane holds at most 256 tasks by default; outbound chat defaults to 16 in flight plus 1024 queued per recipient. The load test lowers the latter queue to 64. File relay separately bounds chunks/bytes. HTTP admits 16 connections and six concurrent file requests; file task admission is also bounded.
+
+When a recipient stalls, bounded relay/lane/transport capacity propagates backpressure toward the sender. A persistently overloaded chat recipient ends with \code{SLOW_CONSUMER}; transfers fail explicitly on their deadline. This sacrifices availability under overload to preserve memory bounds and honest status. Session teardown closes lanes, resolves pending operations and releases peer/key/storage state. Slow file work can delay that transfer's cancellation, but does not hold a service-wide disk lock.

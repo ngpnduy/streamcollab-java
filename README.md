@@ -68,9 +68,9 @@ The configured hostname/IP must match the certificate.
 
 ```sh
 mvn test
-bash scripts/check-member1.sh
-bash scripts/test-member3-stage5.sh
-bash scripts/test-member3-stage6.sh
+bash scripts/check-transport.sh
+bash scripts/test-http-bridge.sh
+bash scripts/test-client-agent.sh
 node --test src/test/js/*.test.js
 ```
 
@@ -80,11 +80,11 @@ a 100 MiB streamed file and seeded network fault scenarios. Allow several minute
 To run and save system acceptance evidence:
 
 ```sh
-node scripts/run-member5-system-check.cjs --clients 20 --seed 20261115 --execute true
+node scripts/run-system-acceptance.cjs --clients 20 --seed 20261115 --execute true
 ```
 
 Use `--clients 2` to omit the 20-session load scenario. Results, profiles, seed and logs are saved under
-`runtime/member5-system/`. Tests create temporary certificates/accounts and use OS-assigned ports.
+`runtime/system-acceptance/`. Tests create temporary certificates/accounts and use OS-assigned ports.
 They run real local sockets with test clients in one JVM. The manual browser setup above uses separate processes.
 
 The fault suite tests loss, delay, duplication and reordering separately, followed by 5% loss,
@@ -116,6 +116,8 @@ The seed controls fault decisions per datagram stream; OS scheduling can change 
 | `docs/local-http-api.md` | Browser-to-Agent API |
 | `docs/test-plan.md` | Acceptance coverage and test commands |
 | `docs/test-results/` | Recorded results and their environment limits |
+| `docs/report-latex/` | Editable HCMUT report, diagrams and compiled PDF |
+| `docs/file-naming.md` | Functional command names and storage upgrade behavior |
 
 This version uses one relay server, development certificates and in-memory chat/session state.
 Files are limited to 100 MiB. Interrupted transfers require a new offer. Tests on loopback establish local

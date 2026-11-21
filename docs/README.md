@@ -15,8 +15,8 @@ These documents describe the shared design and implementation. The current verif
 | [Demo plan](demo-plan.md) | Team-designed scenarios, rehearsal and defense questions | Member 5; all members present their modules |
 | [Test plan](test-plan.md) | Acceptance scenarios and evidence | Member 5 |
 | [Diagrams](diagrams/README.md) | Editable architecture and sequence sources | Relevant module owners |
-| [Report](report/README.md) | Compiled technical report (PDF + source) and section ownership | Member 2 |
-| [Test results](test-results/) | Recorded runs, e.g. [20 real UDP sessions](test-results/2026-11-14-member2-twenty-udp-sessions.md) | Each owner |
+| [Report](report-latex/README.md) | Current HCMUT report (PDF + LaTeX source); [earlier outline](report/README.md) | Team |
+| [Test results](test-results/) | Recorded runs, e.g. [20 real UDP sessions](test-results/2026-11-14-twenty-udp-sessions.md) | Each owner |
 
 ## Contract authority and changes
 
@@ -26,15 +26,15 @@ Unresolved items are explicitly labeled **Open**. They are not permission to inv
 
 Recorded functional results are linked below. Local tests do not establish LAN throughput or instructor approval.
 
-- [Member 3 Stage 6: Client Agent, provider seam and HTTP examples](member3-stage6-client-agent.md)
-- [Member 3 Stage 6 verification and remaining integration gates](test-results/member3-stage6.md)
+- [Member 3 Stage 6: Client Agent, provider seam and HTTP examples](client-agent.md)
+- [Member 3 Stage 6 verification and remaining integration gates](test-results/client-agent.md)
 
-- [Member 4: module interfaces and integration handoff](member4-handoff.md)
-- [Member 4: verification record](test-results/2026-11-10-member4.md)
+- [Member 4: module interfaces and integration handoff](file-service-handoff.md)
+- [Member 4: verification record](test-results/2026-11-10-file-service.md)
 
 
 ## Current executable verification
 
-- [System acceptance runbook](member5-system-runbook.md)
+- [System acceptance runbook](system-runbook.md)
 - [Acceptance matrix](test-plan.md)
 - [2026-11-15 completion evidence](test-results/2026-11-15-system-acceptance.md)

@@ -73,7 +73,7 @@ class FileServiceTest {
             clock.set(TimeUnit.SECONDS.toNanos(121)); service.expire();
             assertEquals("TIMEOUT",service.snapshot("id1").errorCode());
         }
-        try(var children=Files.list(root)) { assertEquals(List.of(".member4-root.lock"), children.map(p -> p.getFileName().toString()).toList()); }
+        try(var children=Files.list(root)) { assertEquals(List.of(".streamcollab-root.lock"), children.map(p -> p.getFileName().toString()).toList()); }
     }
     @Test void invalidChunkAndSessionLossCleanTemporaryFiles() throws Exception {
         var service=new FileService("bob",root,new Port());
@@ -84,7 +84,7 @@ class FileServiceTest {
         service.incomingOffer("alice",new FileOfferBody("disconnect","x",4,2,"0".repeat(64)));
         service.close(); service.close();
         assertEquals("SESSION_EXPIRED",service.snapshot("disconnect").errorCode());
-        try(var children=Files.list(root)) { assertEquals(List.of(".member4-root.lock"), children.map(p -> p.getFileName().toString()).toList()); }
+        try(var children=Files.list(root)) { assertEquals(List.of(".streamcollab-root.lock"), children.map(p -> p.getFileName().toString()).toList()); }
     }
     @Test void failedAcceptAndDuplicateRejectionAreTerminal() throws Exception {
         try(var service=new FileService("bob",root,new Port() {
