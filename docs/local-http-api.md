@@ -1,7 +1,7 @@
 # Local HTTP API
 
 Owners: Members 3/5. The live Agent uses Member 4's file service. See
-[real agent/provider handoff](member3-stage6-client-agent.md).
+[real agent/provider handoff](client-agent.md).
 
 ## Java mock available now
 
@@ -24,7 +24,7 @@ uses this Java bridge for login/chat/state/events; `/#preview=1` explicitly
 selects the separate original in-memory preview. File controls are enabled
 for an online live Agent session. A real provider can supply authenticated presence; the development
 mock has no presence. Direct sends also accept an entered user ID.
-See [UI review and verification](member5-ui-api-review.md).
+See [UI review and verification](ui-api-review.md).
 
 `org.streamcollab.dev.MockAgent` accepts any schema-valid credentials, ignores
 the remote host, emits CONNECTING → AUTHENTICATING → ONLINE synchronously, and

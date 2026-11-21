@@ -71,7 +71,7 @@ import org.streamcollab.shared.transport.TransportEvent;
  * Member 2 system check: twenty real sessions through the real server stack — TLS login, HMAC UDP binding,
  * AES-GCM authenticated datagrams, Member 1's reliable UDP transport with per-session AIMD, and the server's
  * {@link ReliableUdpAdapter} — on loopback in one JVM. It follows the Member 5 twenty-session plan
- * (docs/member5-system-runbook.md) and adds the slow-receiver check:
+ * (docs/system-runbook.md) and adds the slow-receiver check:
  *
  * <ol>
  *   <li>20 concurrent logins; every client sees all 20 users in presence.</li>
@@ -86,8 +86,8 @@ import org.streamcollab.shared.transport.TransportEvent;
  *       the server's queue for it beyond {@code outbound_window_per_session + outbound_queue_per_session}, and
  *       the other clients keep receiving every message.</li>
  * </ol>
- * Counts are written to {@code target/member2-twenty-udp-sessions.md} (override with
- * {@code -Dmember2.report=<path>}) as evidence for docs/test-results.
+ * Counts are written to {@code target/twenty-udp-sessions.md} (override with
+ * {@code -Dstreamcollab.sessionsReport=<path>}) as evidence for docs/test-results.
  */
 @Timeout(240)
 class ServerTwentyUdpSessionsTest {
@@ -555,7 +555,7 @@ class ServerTwentyUdpSessionsTest {
     }
 
     private void writeReport() throws IOException {
-        Path out = Path.of(System.getProperty("member2.report", "target/member2-twenty-udp-sessions.md"));
+        Path out = Path.of(System.getProperty("streamcollab.sessionsReport", "target/twenty-udp-sessions.md"));
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
         }

@@ -1,0 +1,17 @@
+\subsection{Selective retry and stream independence}
+The receiver reassembles fragments by message ID and sequence, suppresses duplicates and releases complete messages in stream order. A missing file fragment holds later file messages on that stream, but not a ready chat message on another stream. Eight reassembly slots per stream include a reservation for the missing head. This bounds memory while avoiding admission deadlock.
+
+The sender tracks each packet and retransmits timed-out fragments with a \emph{new packet number} but the same logical fragment identity. The new number preserves nonce uniqueness; the stable identity prevents duplicate application delivery. Initial RTO is 1 s, adapted using smoothed RTT and deviation and clamped to 200 ms--5 s. Deadlines and ten retry schedules bound failure. There is no TCP-style fast retransmit.
+
+If an old packet is ACKed while its retry is still queued, the logical fragment becomes acknowledged. Listing~\ref{lst:dispatch} removes that queued retry before another write. If a retry is already sent, later duplicate reception remains safe.
+\listjava{dispatch.java}{127}{PeerDispatcher: credit gating and removal of obsolete retries.}{lst:dispatch}
+
+\subsection{Flow control versus congestion control}
+\textbf{Receiver credit} protects endpoint buffers. ACKs advertise an absolute, session-wide count of logical fragments, based on free event/reassembly capacity. Only a newer ACK number updates credit, although older ACK ranges can still acknowledge packets. A retry reuses its reservation. ACK-only and management traffic can recover a zero-credit state.
+
+\textbf{Congestion control} protects the path. Each peer has a CUBIC controller and a token bucket; DATA, including retries and management, consumes the same wire-byte budget. Scheduling offers CONTROL, CHAT, CONTROL, CHAT, FILE. This gives interactive streams more opportunities, but the shared socket, credit and congestion window can still delay them. Stream separation therefore removes ordering-based cross-stream HoL, not all resource contention.
+
+CUBIC was selected over BBR because this implementation already has ACK/loss feedback and does not estimate bottleneck bandwidth or propagation RTT. Its cubic target and Reno-friendly branch follow the relevant window rules of RFC 9438\cite{cubic}. In byte units, $W(t)=0.4M(t-K)^3+W_{max}$, with datagram budget $M=1200$ bytes and reduction factor $\beta=0.7$. Listing~\ref{lst:cubic} shows the implemented growth rather than an AIMD-only placeholder.
+\listjava{cubic.java}{76}{CubicController: Reno-friendly and cubic growth.}{lst:cubic}
+
+The initial window is ten datagrams; timeout restarts at one with a reduced threshold. A two-datagram token bucket paces at window/smoothed RTT. Late ACKs for already-lost packets do not grow the window; idle/application-limited time is excluded from epoch growth. Tradeoff: loss-based control can reduce throughput for random wireless loss. This custom UDP adaptation has no ECN, TCP wire compatibility or demonstrated fairness against other flows.

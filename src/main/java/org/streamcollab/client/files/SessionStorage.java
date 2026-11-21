@@ -16,11 +16,11 @@ import java.util.stream.IntStream;
 /** Reaps only marked, unlocked directories. Publication and cleanup are coordinated
  * across threads and processes sharing the same canonical storage root. */
 final class SessionStorage implements AutoCloseable {
-    private static final String MARKER = ".member4-owner";
+    private static final String MARKER = ".streamcollab-owner";
     // Keep the PID outside the locked file: Windows byte-range locks can prevent reads.
     private static final String PID_PREFIX = "file-session-p";
     private static final long UNLOCK_GRACE_NANOS = TimeUnit.SECONDS.toNanos(2);
-    static final String ROOT_LOCK = ".member4-root.lock";
+    static final String ROOT_LOCK = ".streamcollab-root.lock";
     // Stripes avoid an unbounded registry of per-root monitors. FileLock alone throws
     // OverlappingFileLockException rather than waiting for another thread in this JVM.
     private static final Object[] ROOT_MONITORS = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();

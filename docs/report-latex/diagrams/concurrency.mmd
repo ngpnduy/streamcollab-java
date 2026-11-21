@@ -1,0 +1,14 @@
+flowchart TD
+  RX[Shared UDP reader] -->|authenticated datagrams / bounded commands| P[PeerLoop: single state owner per peer]
+  API[Application API] -->|bounded commands| P
+  P --> STATE[Sequences / ACK tracking / timers / CUBIC]
+  P -->|budgeted write attempt| TX[UDP send worker]
+  TX -->|bounded I/O result + wakeup| P
+  P -->|completed messages| EVENTS[Bounded receive events]
+  EVENTS --> C[Serial CHAT lane]
+  EVENTS --> F[Serial FILE lane]
+  C --> CHAT[Chat router]
+  F --> FILE[File relay or disk service]
+  CHAT --> SEND[Bounded outbound admission]
+  FILE --> SEND
+  SEND --> API

@@ -16,7 +16,7 @@ public final class SessionStorageProcessProbe {
         Path ready = Path.of(args[1]);
         Path release = Path.of(args[2]);
         if (args[3].equals("hold-marker")) {
-            try (var marker = FileChannel.open(location.resolve(".member4-owner"), StandardOpenOption.WRITE);
+            try (var marker = FileChannel.open(location.resolve(".streamcollab-owner"), StandardOpenOption.WRITE);
                  var lock = marker.lock()) {
                 signalAndAwaitRelease(location, ready, release);
                 Thread.sleep(350);

@@ -6,7 +6,7 @@ Application commit: 14bd5d4. Environment: in-app browser at localhost:8088, in-m
 |---|---|---|
 | Display-name login | PASS | Browser view changed from Offline/login to Online/workspace with Binh and Chi. |
 | Incoming offer -> accept -> cancel | PASS | Browser accessibility state showed project-notes.txt Cancelled with no remaining action buttons. |
-| English presentation unit checks | See command output for this run | Run node --test src/test/js/member5-ui-copy.test.js. |
+| English presentation unit checks | See command output for this run | Run node --test src/test/js/ui-copy.test.js. |
 | Chrome desktop and mobile layout | NOT RUN in this run | Still needs dedicated viewport and browser checks. |
 | Actual upload/download integrity | NOT RUN | No Java file service connected. |
 | Cursor resynchronization, HTTP token and server deduplication | BLOCKED | HTTP bridge and finalized schemas are not available. |

@@ -68,7 +68,7 @@ Each merged feature requires relevant tests plus one integrated flow. Final regr
 | Scenarios | Entry point |
 |---|---|
 | T01, T02, T03, T07 | `ServerTwentyUdpSessionsTest`, server unit tests |
-| T04, T05, T09, T13 | `bash scripts/check-member1.sh`, security checks, `RemoteCloseAckRaceTest` |
+| T04, T05, T09, T13 | `bash scripts/check-transport.sh`, security checks, `RemoteCloseAckRaceTest` |
 | T05, T06 | `SystemAcceptanceTest`: streamed 100 MiB baseline, empty/boundary files, six fault profiles |
 | T08, T11 | `FileServiceTest`, `ServerEncryptedChatTest`, Stage-5 HTTP checks |
 | T10 | `node --test src/test/js/*.test.js`, Stage-5/6 checks, browser acceptance record |

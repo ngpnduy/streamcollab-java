@@ -37,8 +37,8 @@ MSYS argument conversion, Windows JVM behavior or a real Windows process launch.
 Pull the commit containing this fix. In Git Bash:
 
 ```sh
-git check-attr text eol -- scripts/run-mock-agent.sh scripts/test-member3-stage5.sh
-bash scripts/test-member3-stage5.sh
+git check-attr text eol -- scripts/run-mock-agent.sh scripts/test-http-bridge.sh
+bash scripts/test-http-bridge.sh
 bash scripts/run-mock-agent.sh
 ```
 

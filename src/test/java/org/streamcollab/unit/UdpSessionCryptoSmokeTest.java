@@ -9,7 +9,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 
-/** No third-party test framework, run using scripts/test-member3-stage3.sh. */
+/** No third-party test framework, run using scripts/test-udp-security.sh. */
 public final class UdpSessionCryptoSmokeTest {
     private static int assertions;
     private static final byte[] H = "version=1;session=demo;packet=...".getBytes(StandardCharsets.UTF_8);
