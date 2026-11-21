@@ -133,3 +133,28 @@ test('CLI records its own checkout and every planned delivery when invoked elsew
     }
   }
 });
+
+test('executed runs keep the Windows selector socket out of %TEMP% and accept a longer timeout', () => {
+  const {mavenArgs} = require('../../../scripts/run-system-acceptance.cjs');
+  const tests = ['SystemAcceptanceTest', 'ServerEncryptedChatTest'];
+  const windows = mavenArgs({tests, seed: 5, platform: 'win32'});
+  assert.ok(windows.includes('-DargLine=-Djdk.net.unixdomain.tmpdir=target/uds'));
+  assert.ok(windows.every(arg => !/\s/.test(arg)), 'arguments must not need shell quoting');
+  assert.ok(!mavenArgs({tests, seed: 5, platform: 'darwin'}).some(arg => arg.startsWith('-DargLine')));
+  assert.equal(parseOptions([]).timeoutMinutes, 40);
+  assert.equal(parseOptions(['--timeout-minutes', '90']).timeoutMinutes, 90);
+  assert.throws(() => parseOptions(['--timeout-minutes', '0']), /Timeout must be/);
+});
+
+
+test('Windows selector path rejects shell expansion, command operators and unquoted spaces', () => {
+  const {mavenArgs} = require('../../../scripts/run-system-acceptance.cjs');
+  const base = {tests: ['SystemAcceptanceTest'], seed: 5, platform: 'win32'};
+  for (const directory of ['target/uds & echo injected', '%TEMP%', '!TEMP!', 'target/my uds',
+      'target/uds|echo', 'target/uds>file', 'target/uds<file', 'target/uds^&echo',
+      'target/uds"', 'target/uds\nnext', 'target/uds(next)']) {
+    assert.throws(() => mavenArgs({...base, udsTmpdir: directory}), /STREAMCOLLAB_UDS_TMPDIR/);
+  }
+  assert.ok(mavenArgs({...base, udsTmpdir: 'C:\\workspace\\uds'})
+    .includes('-DargLine=-Djdk.net.unixdomain.tmpdir=C:\\workspace\\uds'));
+});

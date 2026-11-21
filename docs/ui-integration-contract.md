@@ -96,3 +96,5 @@ Member 5 explains what each scenario proves, how it resets, which data is simula
 - Member 5 then implements the runner/simulator adapters, executes the matrix and records evidence.
 
 Until these gates are met, UI/mock tests may proceed, but T02, T05–T08 and the integrated demo remain `BLOCKED` or `NOT RUN`.
+
+Status 2026-11-20: all gates were met by 2026-11-15. T02 and T05–T08 have executed evidence in `docs/test-results/` (see `docs/ui-manual-tests.md` for the case-by-case status). The network simulator adapter is `src/test/java/org/streamcollab/fixtures/ImpairedDatagramIo.java`.

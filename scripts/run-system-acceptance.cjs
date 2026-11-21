@@ -5,7 +5,7 @@ const path = require('node:path');
 const {execFileSync, spawnSync} = require('node:child_process');
 
 function parseOptions(args) {
-  const options = {clients: 2, basePort: 8766, seed: 20261115, output: null, execute: false};
+  const options = {clients: 2, basePort: 8766, seed: 20261115, output: null, execute: false, timeoutMinutes: 40};
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i];
     const value = args[i + 1];
@@ -18,6 +18,7 @@ function parseOptions(args) {
     else if (key === '--base-port') options.basePort = Number(value);
     else if (key === '--seed') options.seed = Number(value);
     else if (key === '--output') options.output = value;
+    else if (key === '--timeout-minutes') options.timeoutMinutes = Number(value);
     else throw new Error(`Unknown option: ${key}.`);
   }
   if (![2, 20].includes(options.clients)) throw new Error('Choose 2 or 20 clients.');
@@ -27,7 +28,26 @@ function parseOptions(args) {
   if (highest > 65535) throw new Error(`The highest client port would be ${highest}, above 65535.`);
   if (!Number.isSafeInteger(options.seed) || options.seed < 0)
     throw new Error('Seed must be a non-negative integer.');
+  if (!Number.isSafeInteger(options.timeoutMinutes) || options.timeoutMinutes < 1 || options.timeoutMinutes > 240)
+    throw new Error('Timeout must be an integer number of minutes from 1 to 240.');
   return options;
+}
+
+// Maven arguments for an executed run. On Windows the JDK opens every NIO Selector with a Unix-domain
+// socket in the temporary directory; on some machines that fails inside %TEMP% ("Unable to establish
+// loopback connection"). The forked test JVM runs in the project directory, so a relative folder under
+// target/ avoids %TEMP% and any spaces in the checkout path. Override with STREAMCOLLAB_UDS_TMPDIR.
+function mavenArgs({tests, seed, platform, udsTmpdir}) {
+  const args = ['-B', 'test', '-Dtest=' + tests.join(','), '-Dstreamcollab.seed=' + seed];
+  if (platform === 'win32') {
+    const directory = udsTmpdir || 'target/uds';
+    // cmd.exe interprets the assembled command, so reject spaces, expansion and shell operators.
+    if (!/^[A-Za-z0-9_.:/\\-]+$/.test(directory)) {
+      throw new Error('STREAMCOLLAB_UDS_TMPDIR must contain only letters, digits, _, ., :, /, backslash or - (no spaces or shell operators).');
+    }
+    args.push('-DargLine=-Djdk.net.unixdomain.tmpdir=' + directory);
+  }
+  return args;
 }
 
 function buildPlan({clients, basePort, seed}) {
@@ -107,7 +127,9 @@ function writeRunBundle({root, output, commit, platform, javaVersion, options}) 
     `- Reproduction seed: ${plan.seed}`,
     '- Credentials and agent tokens are intentionally not recorded.',
     '',
-    '## Manual scenario',
+    '## Manual browser scenario',
+    '',
+    'For a person repeating the demo in the browser. `--execute true` does not follow these steps: it runs the JUnit system tests listed under "Executed result", which create their own accounts and use OS-assigned ports.',
     '',
     ...steps,
     '',
@@ -161,30 +183,51 @@ function executeRun({root, output, result, options}) {
   record.tests = ['SystemAcceptanceTest', 'ServerEncryptedChatTest'];
   if (options.clients === 20) record.tests.push('ServerTwentyUdpSessionsTest');
   record.dirty = commandOutput('git', ['-C', root, 'status', '--porcelain']) !== '';
+  const udsTmpdir = process.env.STREAMCOLLAB_UDS_TMPDIR;
+  const args = mavenArgs({tests: record.tests, seed: options.seed, platform: process.platform, udsTmpdir});
+  if (process.platform === 'win32' && !udsTmpdir) fs.mkdirSync(path.join(root, 'target', 'uds'), {recursive: true});
+  record.maven_args = args;
+  record.timeout_minutes = options.timeoutMinutes;
   fs.writeFileSync(result.jsonPath, JSON.stringify(record, null, 2) + '\n');
   const log = fs.openSync(path.join(output, 'test.log'), 'wx', 0o600);
   let run;
   try {
-    run = spawnSync(process.platform === 'win32' ? 'mvn.cmd' : 'mvn',
-      ['-B', 'test', '-Dtest=' + record.tests.join(','), '-Dstreamcollab.seed=' + options.seed],
-      {cwd: root, stdio: ['ignore', log, log], timeout: 20 * 60 * 1000});
+    // Current Node.js refuses to spawn a .cmd file without a shell (EINVAL), so Windows runs one
+    // command line through cmd.exe. The arguments are built above and contain no spaces or shell metacharacters.
+    const timing = {cwd: root, stdio: ['ignore', log, log], timeout: options.timeoutMinutes * 60 * 1000};
+    run = process.platform === 'win32'
+      ? spawnSync(['mvn.cmd', ...args].join(' '), {...timing, shell: true})
+      : spawnSync('mvn', args, timing);
   } finally { fs.closeSync(log); }
   record.status = run.status === 0 && !run.error ? 'PASS' : 'FAIL';
+  if (run.error?.code === 'ETIMEDOUT') record.failure = `Timed out after ${options.timeoutMinutes} minutes`;
+  else if (run.error) record.failure = run.error.message;
   record.completed_at = new Date().toISOString();
   record.exit_code = run.status;
+  // Copy generated evidence when it exists; a missing file is recorded instead of crashing after the run.
+  const evidence = ['system-acceptance.md'];
+  if (options.clients === 20) evidence.push('twenty-udp-sessions.md');
+  record.evidence = [];
+  record.missing_evidence = [];
+  for (const file of evidence) {
+    const source = path.join(root, 'target', file);
+    if (record.status === 'PASS' && fs.existsSync(source)) {
+      fs.copyFileSync(source, path.join(output, file));
+      record.evidence.push(file);
+    } else record.missing_evidence.push(file);
+  }
   fs.writeFileSync(result.jsonPath, JSON.stringify(record, null, 2) + '\n');
   fs.appendFileSync(result.markdownPath, '\n## Executed result\n\n' + record.status
-    + '\n\n' + record.topology + '\n\nTests: ' + record.tests.join(', ') + '\n');
-  if (record.status === 'PASS') {
-    const evidence = ['system-acceptance.md'];
-    if (options.clients === 20) evidence.push('twenty-udp-sessions.md');
-    for (const file of evidence) fs.copyFileSync(path.join(root, 'target', file), path.join(output, file));
-  }
+    + (record.failure ? ' — ' + record.failure : '')
+    + '\n\n' + record.topology + '\n\nTests: ' + record.tests.join(', ')
+    + '\n\nMaven: `mvn ' + args.join(' ') + '`'
+    + '\n\nEvidence copied: ' + (record.evidence.join(', ') || 'none')
+    + (record.missing_evidence.length ? '\n\nEvidence not copied: ' + record.missing_evidence.join(', ') : '') + '\n');
   console.log(record.status + ': ' + result.markdownPath);
   if (record.status !== 'PASS') process.exitCode = 1;
 }
 
-module.exports = {buildPlan, parseOptions, writeRunBundle};
+module.exports = {buildPlan, mavenArgs, parseOptions, writeRunBundle};
 if (require.main === module) {
   try { main(); }
   catch (error) { console.error(`Could not prepare the check: ${error.message}`); process.exitCode = 1; }
