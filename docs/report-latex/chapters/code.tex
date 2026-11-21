@@ -1,0 +1,14 @@
+\label{sec:source-index}
+Paths below are relative to \code{src/main/java/org/streamcollab/}. The report bundles exact excerpts so it compiles without the application checkout. \code{code/manifest.json} records full paths, original line ranges, source SHA-256 and commit. Run \code{python3 verify-excerpts.py} to check provenance.
+
+\begin{longtable}{@{}p{1.5cm}p{10.4cm}@{}}\toprule
+Listing & Source and mechanism \\\midrule\endhead
+\ref{lst:ack} & \code{shared/protocol/AckFrame.java}, lines 85--96: reject malformed ACK range lengths before allocation. \\
+\ref{lst:dispatch} & \code{shared/transport/internal/PeerDispatcher.java}, lines 127--140: credit gating and removal of acknowledged queued retries. \\
+\ref{lst:cubic} & \code{shared/congestion/CubicController.java}, lines 76--89: window-growth calculation. \\
+\ref{lst:loop} & \code{shared/transport/internal/PeerLoop.java}, lines 239--255: one owner processes results, timers and dispatch. \\
+\ref{lst:lane} & \code{server/app/InboundDispatcher.java}, lines 250--254: drain recheck avoids a lost wakeup. \\
+\ref{lst:file} & \code{client/files/FileService.java}, lines 278--294: complete only after size/hash validation. \\
+\ref{lst:crypto} & \code{shared/security/UdpSessionCrypto.java}, lines 142--154: authentication precedes replay admission. \\\bottomrule
+\end{longtable}
+Further implementation entry points: \code{shared/protocol/PacketHeader.java}, \code{shared/transport/internal/LossDetector.java}, \code{shared/transport/internal/UdpSendWorker.java}, \code{server/app/ControlServer.java}, \code{server/sessions/SessionManager.java}, \code{server/routing/ChatRouter.java}, \code{server/routing/FileRelay.java}, and \code{client/httpbridge/LoopbackHttpBridge.java}. These complete the call paths around the excerpts; a short listing alone is not a proof of whole-system correctness.

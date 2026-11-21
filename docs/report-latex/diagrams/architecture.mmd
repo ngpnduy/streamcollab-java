@@ -1,0 +1,20 @@
+flowchart LR
+  subgraph A[Client machine A]
+    UIA[Browser: HTML / CSS / JavaScript]
+    AA[Client Agent: HTTP bridge / chat / files]
+    UIA <-->|HTTP 1.1 on loopback + bearer token| AA
+  end
+  subgraph S[Trusted relay server]
+    AUTH[TLS authentication + session registry]
+    ROUTE[Presence / chat router / bounded file relay]
+    AUTH --- ROUTE
+  end
+  subgraph B[Client machine B]
+    AB[Client Agent: HTTP bridge / chat / files]
+    UIB[Browser: HTML / CSS / JavaScript]
+    AB <-->|HTTP 1.1 on loopback + bearer token| UIB
+  end
+  AA <-->|TLS: HELLO / LOGIN / key setup| AUTH
+  AB <-->|TLS: HELLO / LOGIN / key setup| AUTH
+  AA <-->|Encrypted reliable UDP: independent streams| ROUTE
+  AB <-->|Encrypted reliable UDP: independent streams| ROUTE

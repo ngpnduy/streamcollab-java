@@ -1,0 +1,33 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\definecolor{ink}{HTML}{17324D}
+\definecolor{pale}{HTML}{EEF4F8}
+\definecolor{teal}{HTML}{177E89}
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small,>=Latex,
+ box/.style={draw=ink,rounded corners=3pt,fill=pale,align=center,minimum height=1cm,text width=3cm},
+ arrow/.style={-{Latex[length=2mm]},draw=ink,thick},
+ both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=ink,thick},
+ label/.style={font=\sffamily\footnotesize,align=center,fill=white,inner sep=2pt},
+ note/.style={font=\sffamily\footnotesize,align=center,text=ink}]
+
+\node[box] (rx) at (0,0) {Shared UDP reader};
+\node[box] (api) at (10,0) {Application send API};
+\node[box,text width=4.5cm,minimum height=1.6cm] (peer) at (5,-2.2) {\textbf{PeerLoop: one state owner}\\Sequences / ACKs / timers\\Pending sends / CUBIC};
+\draw[arrow] (rx.south) |- node[label,pos=.3,text width=3.2cm]{Authenticated input\\Bounded command queue} (peer.west);
+\draw[arrow] (api.south) |- node[label,pos=.3,text width=3.2cm]{Bounded commands\\Async completion} (peer.east);
+\node[box,text width=4.5cm] (tx) at (5,-4.8) {UDP send worker\\Socket I/O, bounded results};
+\draw[arrow] ($(peer.south)+(-1,0)$) -- node[label,left]{Budgeted write} ($(tx.north)+(-1,0)$);
+\draw[arrow] ($(tx.north)+(1,0)$) -- node[label,right]{Result + wakeup} ($(peer.south)+(1,0)$);
+\node[box,text width=4cm] (events) at (5,-6.8) {Bounded receive events};
+\draw[arrow] (peer.west) -- (-3,-2.2) -- (-3,-6.8) -- node[label,above]{Complete messages} (events.west);
+\node[box] (chat) at (1,-8.8) {Serial CHAT lane\\Chat handler};
+\node[box] (file) at (9,-8.8) {Serial FILE lane\\Relay / disk handler};
+\draw[arrow] (events.south) -- ++(0,-.5) -| (chat.north);
+\draw[arrow] (events.south) -- ++(0,-.5) -| (file.north);
+\node[note,text width=13cm] at (5,-10.3) {One drain per lane; different lanes can run concurrently.\\Handlers send through bounded outbound admission, then the application send API.\\No filesystem I/O runs on the transport peer loop.};
+
+\end{tikzpicture}
+\end{document}

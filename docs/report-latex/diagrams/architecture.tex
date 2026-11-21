@@ -1,0 +1,35 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\definecolor{ink}{HTML}{17324D}
+\definecolor{pale}{HTML}{EEF4F8}
+\definecolor{teal}{HTML}{177E89}
+\begin{document}
+\begin{tikzpicture}[font=\sffamily\small,>=Latex,
+ box/.style={draw=ink,rounded corners=3pt,fill=pale,align=center,minimum height=1cm,text width=3cm},
+ arrow/.style={-{Latex[length=2mm]},draw=ink,thick},
+ both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},draw=ink,thick},
+ label/.style={font=\sffamily\footnotesize,align=center,fill=white,inner sep=2pt},
+ note/.style={font=\sffamily\footnotesize,align=center,text=ink}]
+
+\draw[draw=ink!40,rounded corners,dashed] (-2,-2.1) rectangle (2,5.1);
+\draw[draw=ink!40,rounded corners,dashed] (12,-2.1) rectangle (16,5.1);
+\node[note,font=\sffamily\bfseries] at (0,4.75) {Client machine A};
+\node[note,font=\sffamily\bfseries] at (14,4.75) {Client machine B};
+\node[box] (ba) at (0,3.5) {Browser\\HTML / CSS / JavaScript};
+\node[box,minimum height=2.3cm] (aa) at (0,0) {Client Agent\\HTTP bridge\\Chat / file services\\Reliable UDP + crypto};
+\node[box] (bb) at (14,3.5) {Browser\\HTML / CSS / JavaScript};
+\node[box,minimum height=2.3cm] (ab) at (14,0) {Client Agent\\HTTP bridge\\Chat / file services\\Reliable UDP + crypto};
+\node[box,text width=4.2cm,minimum height=3cm] (srv) at (7,0) {\textbf{Trusted relay server}\\[4pt]TLS authentication / sessions\\Presence / chat routing\\Bounded file relay\\Reliable UDP + crypto};
+\draw[both] (ba) -- node[label,text width=3.2cm]{HTTP/1.1 on loopback\\Per-instance bearer token} (aa);
+\draw[both] (bb) -- node[label,text width=3.2cm]{HTTP/1.1 on loopback\\Per-instance bearer token} (ab);
+\draw[both] (1.6,.65) -- node[label,above,text width=3cm]{TLS/TCP\\Login + key setup} (4.8,.65);
+\draw[both] (9.2,.65) -- node[label,above,text width=3cm]{TLS/TCP\\Login + key setup} (12.4,.65);
+\draw[both,draw=teal] (1.6,-.65) -- node[label,below,text width=3cm]{Encrypted UDP\\Chat / files / presence} (4.8,-.65);
+\draw[both,draw=teal] (9.2,-.65) -- node[label,below,text width=3cm]{Encrypted UDP\\Chat / files / presence} (12.4,-.65);
+\node[note,text width=5.5cm] at (7,3.5) {Two independently protected client--server hops.\\The relay can read application plaintext.};
+\node[note,text width=14cm] at (7,-2.7) {Transport streams provide independent ordering; all streams of a peer share congestion and receiver-credit budgets.};
+
+\end{tikzpicture}
+\end{document}

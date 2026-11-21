@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant A as Alice Agent
+  participant S as Server
+  participant B as Bob Agent
+  Note over A,S: TLS connection verifies certificate and hostname
+  A->>S: HELLO
+  S-->>A: HELLO_ACK (version, UDP port, timers)
+  A->>S: LOGIN (credentials inside TLS)
+  S-->>A: LOGIN_OK (session + key material)
+  A->>S: Encrypted UDP_BIND (fresh nonce + proof)
+  S-->>A: UDP_BIND_OK
+  Note over A,B: Bob has independently logged in and bound UDP
+  A->>S: CHAT_SEND (id, DIRECT Bob, text)
+  S-->>A: Transport ACK (hop receipt)
+  S-->>A: CHAT_RECEIPT: ACCEPTED_BY_SERVER
+  S->>B: CHAT_DELIVER (authenticated sender, delivery ID)
+  B-->>S: Transport ACK (hop receipt)
+  B->>S: CHAT_RECEIPT: DELIVERED_TO_RECIPIENT
+  S-->>A: CHAT_RECEIPT: DELIVERED_TO_RECIPIENT
+  Note over A,B: Application controls also use reliable UDP; their ACKs omitted
+  Note over A,B: ACK and application receipt arrival order is not guaranteed

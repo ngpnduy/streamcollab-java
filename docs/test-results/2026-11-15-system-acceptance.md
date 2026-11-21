@@ -47,14 +47,14 @@ Select JDK 21 in `JAVA_HOME` and `PATH`, then run from the repository root:
 
 ```sh
 mvn test
-bash scripts/check-member1.sh
-bash scripts/test-member3-stage2.sh
-bash scripts/test-member3-stage3.sh
-bash scripts/test-member3-stage4.sh
-bash scripts/test-member3-stage5.sh
-bash scripts/test-member3-stage6.sh
+bash scripts/check-transport.sh
+bash scripts/test-connection.sh
+bash scripts/test-udp-security.sh
+bash scripts/test-chat-service.sh
+bash scripts/test-http-bridge.sh
+bash scripts/test-client-agent.sh
 node --test src/test/js/*.test.js
-node scripts/run-member5-system-check.cjs --clients 20 --seed 20261115 --execute true
+node scripts/run-system-acceptance.cjs --clients 20 --seed 20261115 --execute true
 ```
 
 For this recorded run, the runner executed the four system test methods first. The remaining 80 JUnit tests ran with:

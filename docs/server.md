@@ -4,7 +4,7 @@ Owner: Member 2. Reviewers: Member 3 (TLS/binding/security), Member 1 (transport
 
 **Status:** implemented in `src/main/java/org/streamcollab/server/` with unit and integration tests, merged with
 Members 1/3/5 on main and updated for the 2026-11-08 review (items 01–06, see
-[test-results/2026-11-08-member2-review-fixes.md](test-results/2026-11-08-member2-review-fixes.md)). UDP traffic runs
+[test-results/2026-11-08-server-review-fixes.md](test-results/2026-11-08-server-review-fixes.md)). UDP traffic runs
 through `ReliableUdpAdapter`, which multiplexes authenticated sessions on one server socket.
 The example configuration enables this adapter. An empty adapter setting selects control-only operation.
 UDP binds are completed on a per-peer worker, never on the shared reader thread (fix of 2026-11-14: a blocking bind on
@@ -314,7 +314,7 @@ Run both integration tests with `mvn test`. The 20-client test isolates server r
 - `ServerEncryptedChatTest` covers two agents on real loopback TLS/UDP, a lost bind reply, invalid binding, and chat during file-fragment loss. Its file test uses the transport API and verifies bytes in memory.
 - `ServerTwentyUdpSessionsTest` runs 20 real TLS + encrypted reliable UDP sessions against the real server (concurrent
   login, global/direct chat, concurrent logout and silent loss, reconnect, slow receiver bounded by the outbound gate);
-  results in [test-results/2026-11-14-member2-twenty-udp-sessions.md](test-results/2026-11-14-member2-twenty-udp-sessions.md).
+  results in [test-results/2026-11-14-twenty-udp-sessions.md](test-results/2026-11-14-twenty-udp-sessions.md).
   It is loopback in one JVM: no LAN, no browser, no impaired network. `ServerTwentyClientsTest` remains the in-memory
   routing test.
 - Plaintext is visible to the server by design (decision D08).

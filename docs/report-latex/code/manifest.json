@@ -1,0 +1,54 @@
+{
+  "commit": "d1b069ea5323f3c96215a514db12564e060dfcf4",
+  "excerpts": [
+    {
+      "excerpt": "ack.java",
+      "source": "src/main/java/org/streamcollab/shared/protocol/AckFrame.java",
+      "first_line": 85,
+      "last_line": 96,
+      "source_sha256": "4352fa66f81f86cf587066bd88c6c2ab27d542ab725540df3ab0a065ab8ec4e9"
+    },
+    {
+      "excerpt": "dispatch.java",
+      "source": "src/main/java/org/streamcollab/shared/transport/internal/PeerDispatcher.java",
+      "first_line": 127,
+      "last_line": 140,
+      "source_sha256": "fa2a7777e7bf1a3d590946b1b16285a8062883f1710165ad341a548ba4e586b2"
+    },
+    {
+      "excerpt": "peer-loop.java",
+      "source": "src/main/java/org/streamcollab/shared/transport/internal/PeerLoop.java",
+      "first_line": 239,
+      "last_line": 255,
+      "source_sha256": "f3a54b87ee4d57e35697de36fbedb820ae213dabd9f3b4e99fca6b83677bd17a"
+    },
+    {
+      "excerpt": "lane.java",
+      "source": "src/main/java/org/streamcollab/server/app/InboundDispatcher.java",
+      "first_line": 250,
+      "last_line": 254,
+      "source_sha256": "39ddf8609717148d8ffca53b76afa08f42401d03521dc4830f8a6f2390cb0b76"
+    },
+    {
+      "excerpt": "crypto.java",
+      "source": "src/main/java/org/streamcollab/shared/security/UdpSessionCrypto.java",
+      "first_line": 142,
+      "last_line": 154,
+      "source_sha256": "e1b06e46416c4ccb1fc968e38104926cc5b1ec2dc55d3cd9b0fc513f10a3534e"
+    },
+    {
+      "excerpt": "file-verify.java",
+      "source": "src/main/java/org/streamcollab/client/files/FileService.java",
+      "first_line": 278,
+      "last_line": 294,
+      "source_sha256": "dfd2ea13c31444e57de05be5be67919ba23bcc6ea743a9f533784167166cd0b0"
+    },
+    {
+      "excerpt": "cubic.java",
+      "source": "src/main/java/org/streamcollab/shared/congestion/CubicController.java",
+      "first_line": 76,
+      "last_line": 89,
+      "source_sha256": "ccb26724fec6f350cb261035d7d1dbe2170c169e1197038e192bd1f30721dd0f"
+    }
+  ]
+}

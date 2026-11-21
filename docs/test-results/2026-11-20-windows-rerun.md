@@ -71,7 +71,7 @@ now adds it automatically on Windows.
 
 ## System runner on Windows (after the runner fix)
 
-`node scripts/run-member5-system-check.cjs --clients 2 --seed 20261115 --execute true` — **PASS** in about 10.6 minutes
+`node scripts/run-system-acceptance.cjs --clients 2 --seed 20261115 --execute true` — **PASS** in about 10.6 minutes
 (`ServerEncryptedChatTest` 2/2, `SystemAcceptanceTest` 1/1). The runner passed
 `-DargLine=-Djdk.net.unixdomain.tmpdir=target/uds` and copied `system-acceptance.md`. Before the fix the runner could not
 work on this machine: Node.js 24 refuses to spawn `mvn.cmd` without a shell (`EINVAL`, checked directly), and without the

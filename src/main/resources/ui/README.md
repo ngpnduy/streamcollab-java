@@ -58,9 +58,9 @@ Tests (Node.js required):
 
 ```sh
 node --test src/test/js/*.test.js
-bash scripts/test-member3-stage5.sh
+bash scripts/test-http-bridge.sh
 ```
 
 See [API contract](../../../../docs/local-http-api.md) and
-[review/evidence](../../../../docs/member5-ui-api-review.md). Passing mock tests
+[review/evidence](../../../../docs/ui-api-review.md). Passing mock tests
 is not evidence of real server authentication, peer delivery or file integrity.

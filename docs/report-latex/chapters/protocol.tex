@@ -1,0 +1,52 @@
+\subsection{Handshake and session lifecycle}
+A TLS connection verifies both the server certificate and hostname/IP. Each control frame is a four-byte big-endian length (1--65536), followed by that many UTF-8 JSON bytes. Length framing handles split/coalesced TCP reads; invalid lengths and truncated frames terminate that connection.
+
+The sequence is \code{HELLO -> HELLO_ACK -> LOGIN -> LOGIN_OK}. The response supplies session identifiers, a UDP port, heartbeat timings and fresh key material over TLS. An encrypted \code{UDP_BIND} then proves possession of a bind key using HMAC-SHA256 over session ID and a fresh nonce. Only the verified source address is bound. A cached sealed reply permits bind retry without repeating the state transition.
+
+The server lifecycle is \code{AWAITING_BIND -> ACTIVE -> ENDED}. Bind timeout, heartbeat expiry, logout, transport failure or replacement ends a session. Only ACTIVE sessions appear online. Latest login wins: reconnect is immediate, but simultaneous devices cannot share one account. Default heartbeat and session expiry are 2 s and 10 s; tests may override them. Closing TCP alone does not terminate the UDP session.
+
+\subsection{UDP wire format}
+All multibyte integers are big-endian. A UDP datagram is \textbf{29-byte header + ciphertext + 16-byte GCM tag}, at most 1200 bytes. Header bytes are authenticated, not encrypted. The 1200-byte cap reduces fragmentation risk on ordinary paths; it is not path-MTU discovery.
+
+\begin{table}[!htbp]\centering\small
+\caption{Version 1 UDP header (zero-based byte offsets).}\label{tab:wire}
+\begin{tabularx}{\linewidth}{@{}r r l X@{}}\toprule
+Offset & Bytes & Field & Meaning \\\midrule
+0 & 1 & version & 1; reject unsupported values. \\
+1 & 1 & type & DATA=1, ACK=2, bootstrap=4; 3 reserved. \\
+2 & 1 & flags & 0; reject unknown flags. \\
+3 & 4 & session ID & Session/key lookup; not proof of identity. \\
+7 & 4 & stream ID & Positive for DATA, zero for ACK/bootstrap. \\
+11 & 8 & packet number & Nonnegative, unique per direction, including retry. \\
+19 & 8 & stream sequence & Logical fragment order; unchanged on retry. \\
+27 & 2 & plaintext length & Unsigned; exact total length must match. \\\bottomrule
+\end{tabularx}\end{table}
+
+\textbf{DATA:} two-byte message-ID length, 1--128 UTF-8 ID bytes, eight-byte first sequence, then four-byte fragment index, fragment count and total message length, followed by fragment bytes. Sequence equals first sequence plus fragment index. A fixed 1005-byte data capacity reserves the maximum metadata size. Application messages are at most 64 KiB; an empty message uses one empty fragment.
+
+\textbf{ACK:} four-byte receiver credit, four-byte range count, then inclusive packet-number ranges (two eight-byte integers each). Ranges are sorted and non-overlapping; at most 71 fit. Listing~\ref{lst:ack} checks bounds \emph{before allocation}; division avoids overflow from an attacker-controlled multiplication and exact length rejects trailing/truncated data.
+\listjava{ack.java}{85}{AckFrame: bounded, exact-length ACK decoding.}{lst:ack}
+
+\textbf{Stream management:} stream 1 carries ordered OPEN/CLOSE/RESET controls. Each control is six bytes: opcode, four-byte stream ID and purpose. Clients allocate odd application IDs from 3; the server allocates even IDs from 2. Each direction has independent sequences. OPEN waits for remote admission; management failure terminates the session.
+
+\subsection{Application messages and success semantics}
+JSON uses \code{type}, optional \code{request_id}/\code{recipient_id}, and \code{body} (field names shown schematically). The top-level \code{type} selects the body schema; it is not repeated inside \code{body}. Unknown or invalid fields are rejected.
+
+\begin{table}[!htbp]\centering\small
+\caption{Application families and their essential fields.}
+\begin{tabularx}{\linewidth}{@{}p{3.7cm} X@{}}\toprule
+Message & Body / meaning \\\midrule
+HEARTBEAT, PRESENCE\_UPDATE & Timestamp; revision and full user snapshot. Revisions reset with a new server context. \\
+CHAT\_SEND & Message ID, GLOBAL or DIRECT target, text. \\
+CHAT\_DELIVER & Delivery ID, authenticated sender, target, text and server time. \\
+CHAT\_RECEIPT & Message ID, status, optional recipient/error. \\
+FILE\_OFFER & Transfer ID, filename, size, chunk size, SHA-256; recipient in the envelope. \\
+FILE\_ACCEPT / REJECT / CANCEL & Transfer ID and, where applicable, reason. \\
+FILE\_FINISH / COMPLETE & Transfer ID; COMPLETE adds verified SHA-256. \\\bottomrule
+\end{tabularx}\end{table}
+
+FILE\_CHUNK is binary: version(1), ID length(2), transfer ID, chunk index(8), offset(8), raw data. Normal chunks are 32 KiB; transport fragments them into multiple datagrams. The server fixes participants at FILE\_OFFER and authorizes every later action against that association.
+
+A UDP ACK means peer transport receipt, not application completion. Global chat reports \code{ACCEPTED_BY_SERVER}; direct chat additionally reports \code{DELIVERED_TO_RECIPIENT} after the destination Agent's receipt. Neither means read by a person. The server derives sender identity from the session and rejects forged recipient receipts. There is per-stream order, not a total order across users.
+
+\reportfigure{message-sequence.pdf}{Login and direct-message lifecycle, including the two receipt levels.}{Draw \code{diagrams/message-sequence.mmd}. Keep transport ACKs separate from server acceptance and recipient delivery.}{fig:message}

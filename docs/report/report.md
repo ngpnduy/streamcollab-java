@@ -152,14 +152,14 @@ completion: the sender reaches COMPLETED only after the recipient verified size 
 - **Congestion control (Members 4 and 1).** One **CUBIC** controller (RFC 9438, sections 4.2–4.8) per authenticated
   peer on both client and server. Window values are wire bytes with a 1200-byte unit; the initial window is 10 datagrams.
   Reno slow start runs until the first loss; afterwards the window follows
-  W(t) = C·(t − K)³ + W_max with C = 0.4 and β = 0.7, together with the Reno-friendly estimate so CUBIC is never slower
-  than AIMD. A loss starts one recovery epoch (window × β, fast convergence lowers W_max); an RTO collapses the window to
+  W(t) = C·M·(t − K)³ + W_max in bytes, with M = 1200 bytes, C = 0.4 and β = 0.7. A Reno-friendly
+  estimate supplies the alternative growth branch; this does not establish a throughput advantage over AIMD. A loss starts one recovery epoch (window × β, fast convergence lowers W_max); an RTO collapses the window to
   one datagram. Application-limited time is excluded from the cubic epoch so idle chat sessions do not inflate the window.
   Sending is paced by a two-datagram token bucket refilled at window / smoothed RTT. Discards are not losses, and late ACKs
   of packets already declared lost do not grow the window. The earlier AIMD controller remains in
   `shared.congestion` for comparison tests.
 - **Flow control vs. congestion control.** Receiver credit protects the *receiver's* buffers; the congestion window
-  protects the *network path*. The sender's limit is the minimum of both.
+  protects the *network path*. Sending requires both fragment-credit admission and sufficient congestion/pacing bytes; their numeric values use different units.
 
 ![Packet lifecycle in the transport](img/transport-packet.png){width=55%}
 
@@ -172,7 +172,7 @@ completion: the sender reaches COMPLETED only after the recipient verified size 
 | `SystemAcceptanceTest` (Member 5 runner) | Real loopback HTTP + TLS + encrypted UDP with CUBIC, disk-backed files, seeded fault injection on the encrypted UDP path | Files of 0, 32 767, 32 768, 32 769 B and 100 MiB match by SHA-256; 5 % loss, 50 ms delay, 3 % duplication, 5 % reordering and a combined profile all pass while direct chat continues |
 | Whole JUnit suite + checks | All modules | 84/84 JUnit methods (macOS 2026-11-15 and Windows 11 2026-11-20), 14 transport checks, Member 3 stage checks, 24 UI tests |
 | `ServerTwentyClientsTest` | 20 TLS logins + routing with in-memory UDP | pass |
-| Member 1 transport checks | Segmentation, ACK, retry scheduling, teardown, bound sessions | pass (`scripts/check-member1.sh`) |
+| Member 1 transport checks | Segmentation, ACK, retry scheduling, teardown, bound sessions | pass (`scripts/check-transport.sh`) |
 | Member 3 stage tests | TLS supervisor, UDP crypto, chat service (638 assertions), HTTP bridge, agent | pass |
 | Member 4 suite | File service, storage locks, congestion controllers, relay compatibility | pass |
 | Browser, separate processes | One server + two agents started with the README commands, Chrome | Login, direct chat, upload, accept, verified download (SHA-256 match), reject, cancel, logout |

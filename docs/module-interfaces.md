@@ -184,7 +184,7 @@ session secrets; Binding owns its authenticated transport/resources. The runtime
 uses `ClientConnectionSupervisor`, `SecureUdpBinding` and `AgentDispatcher` to
 publish application events to HTTP. No production provider is included while
 Member 2's wire login/binding contract is unavailable. Exact signatures and
-provider registration are in [Stage-6 handoff](member3-stage6-client-agent.md).
+provider registration are in [Stage-6 handoff](client-agent.md).
 
 Transport completion stays PEER_RECEIVED; only a trusted server receipt updates
 chat application status. Incoming target is mandatory on real CHAT_DELIVER;
