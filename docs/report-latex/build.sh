@@ -2,7 +2,7 @@
 # Build vector diagrams, then rerun LaTeX/BibTeX until references and TOC settle.
 set -euo pipefail
 cd "$(dirname "$0")"
-for name in architecture message-sequence file-sequence concurrency; do
+for name in architecture concurrency; do
   latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=graphics "diagrams/$name.tex"
 done
 latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex

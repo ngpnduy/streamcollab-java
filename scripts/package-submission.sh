@@ -9,8 +9,8 @@ commit=$(git rev-parse --short HEAD)
 if ! git diff --quiet || ! git diff --cached --quiet; then
   echo "Warning: uncommitted changes are not included (packaging HEAD $commit)." >&2
 fi
-if [[ ! -f docs/report/StreamCollab-Technical-Report.pdf ]]; then
-  echo "Missing docs/report/StreamCollab-Technical-Report.pdf - run scripts/build-report.sh and commit it." >&2
+if [[ ! -f docs/report-latex/main.pdf ]]; then
+  echo "Missing docs/report-latex/main.pdf - run scripts/build-report.sh and commit it." >&2
   exit 1
 fi
 if git ls-files | grep -E '(^config/certs/.+\.(p12|jks|crt|key)$|^config/accounts.*\.properties$|^config/local-)' ; then

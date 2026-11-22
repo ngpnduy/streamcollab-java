@@ -119,6 +119,19 @@ The seed controls fault decisions per datagram stream; OS scheduling can change 
 | `docs/report-latex/` | Editable HCMUT report, diagrams and compiled PDF |
 | `docs/file-naming.md` | Functional command names and storage upgrade behavior |
 
+The official technical report is maintained in [`docs/report-latex/`](docs/report-latex/).
+Read the [compiled report PDF](docs/report-latex/main.pdf), or edit
+[`main.tex`](docs/report-latex/main.tex) and the chapter files in that directory.
+To rebuild it from the repository root, run:
+
+```sh
+bash scripts/build-report.sh
+```
+
+This requires `latexmk` and a TeX installation; see the
+[report build instructions](docs/report-latex/README.md). The generated PDF is
+`docs/report-latex/main.pdf`.
+
 This version uses one relay server, development certificates and in-memory chat/session state.
 Files are limited to 100 MiB. Interrupted transfers require a new offer. Tests on loopback establish local
 functional behavior; LAN capacity and multi-platform behavior require their own runs.

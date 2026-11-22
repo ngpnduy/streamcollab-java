@@ -24,7 +24,8 @@ Run from the repository root after `mvn -q compile`. Each has a `.sh` (Linux/mac
 | `probe-login` | TLS handshake + HELLO/LOGIN check against a running server (no Client Agent needed). |
 | `test-server` | Server unit tests + 20-client TLS integration test via `mvn test` (JUnit 5). |
 | `test-twenty-sessions` | 20 real TLS + encrypted UDP sessions: concurrent chat, logout/timeout cleanup, reconnect, slow receiver bounded; prints `target/twenty-udp-sessions.md`. |
-| `package-submission` | Builds the submission zip (`dist/`): tracked source, docs, report PDF if present; no secrets, runtime data or build output. |
+| `build-report` | Builds the canonical PDF at `docs/report-latex/main.pdf` using LaTeX. |
+| `package-submission` | Builds the submission zip (`dist/`): tracked source, docs, required LaTeX report PDF; no secrets, runtime data or build output. |
 
 ## Windows / Git Bash
 

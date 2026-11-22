@@ -1,17 +1,9 @@
-\subsection{File lifecycle and integrity}
-The receiver must accept an offer before chunks flow. It validates participant, stream, index, offset, chunk size and total size before writing. The server relays bounded chunks without storing the whole file. Receiver states are OFFERED, ACCEPTED, TRANSFERRING, VERIFYING, then COMPLETED; rejection, cancellation and failure are terminal alternatives.
+\subsection{Integrity and security}
+The receiver validates file participant, stream, index, offset, size and SHA-256. \code{FILE_FINISH} alone is insufficient: \code{FileService} completes only after all bytes and the disk hash match; sender completion requires the recipient's \code{FILE_COMPLETE}. Failed/cancelled files are not downloadable. Session-scoped disk staging bounds memory but consumes disk; logout/restart ends file availability and transfers cannot resume.
 
-\code{FILE_FINISH} alone is insufficient. Listing~\ref{lst:file} requires all bytes and a disk SHA-256 match before local completion. Only \code{FILE_COMPLETE} with that hash allows sender completion. Empty files take the same finish/hash path without data chunks. Sender progress measures bytes ACKed by the server, not recipient verification.
-\listjava{file-verify.java}{278}{FileService: size and checksum gate receiver completion.}{lst:file}
+TLS protects credentials and key setup\cite{tls}. Password hashes default to PBKDF2-HMAC-SHA256, 16-byte salt and 210000 iterations; authentication work is bounded and rate-limited. HKDF-SHA256 derives directional AES-256-GCM keys and four-byte nonce prefixes from fresh session material. Nonce = prefix + packet number; the header is authenticated. The 256-packet replay window is updated only after authentication:
+\listjava{crypto.java}{142}{UdpSessionCrypto: verify the tag before accepting a packet into the replay window.}{lst:crypto}
 
-Files are capped at 100 MiB. Generated storage paths prevent browser-supplied filenames from selecting filesystem destinations. Session-scoped storage uses locks and marked directories; cleanup preserves live sessions. Failed or cancelled files are not downloadable; verified receiver files remain until session close. Tradeoff: snapshot staging consumes disk and interrupted transfers must restart; no resume is implemented.
+The HTTP bridge uses loopback, Host/Origin validation and a per-instance bearer token; the UI polls a bounded event journal. There is no HTTP framework or WebSocket. Encryption is client--server: the trusted relay sees plaintext. Source: \code{client/files/FileService.java}, \code{shared/security/UdpSessionCrypto.java}, \code{client/httpbridge/LoopbackHttpBridge.java}.
 
-\reportfigure{file-sequence.pdf}{Offer, acceptance, chunk transfer and verified completion.}{Draw \code{diagrams/file-sequence.mmd}. Include reject/cancel alternatives and distinguish FILE\_FINISH from FILE\_COMPLETE.}{fig:file}
-
-\subsection{Trust boundaries and cryptographic ordering}
-TLS protects credentials and key setup (TLS 1.3 preferred, 1.2 allowed)\cite{tls}. Salted PBKDF2 hashes, bounded authentication work and rate limits protect the account store. Directional AES-256-GCM keys are derived from fresh session material; bind and data channels use distinct contexts. The nonce combines a directional prefix with the packet number. Both the packet number and serialized header are authenticated data.
-
-Authentication must succeed before updating the replay window: an unauthenticated large packet number must not evict legitimate packets. Listing~\ref{lst:crypto} implements that ordering. Repeated ciphertext is rejected, while a legitimate retransmission has a new packet number and is deduplicated at the transport layer.
-\listjava{crypto.java}{142}{UdpSessionCrypto: authenticate before replay admission.}{lst:crypto}
-
-The HTTP bridge binds only to loopback, validates Host/Origin and requires a per-instance bearer token for protected API calls. The browser removes the launch-token fragment from its URL. A bounded event journal and cursor resynchronization drive the UI through polling. There is no CORS proxy, WebSocket or HTTP framework. Encryption is \textbf{client--server, not end-to-end}: the relay sees plaintext, and TLS trust configuration remains an operational responsibility.
+\textbf{Source evidence.} Paths above are relative to \code{src/main/java/org/streamcollab/}. The two printed excerpts are verbatim; \code{code/manifest.json} retains their original locations and hashes alongside additional excerpts. Run \code{python3 verify-excerpts.py} from the report directory to check provenance.
