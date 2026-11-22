@@ -11,4 +11,3 @@ Listing & Source and mechanism \\\midrule\endhead
 \ref{lst:file} & \code{client/files/FileService.java}, lines 278--294: complete only after size/hash validation. \\
 \ref{lst:crypto} & \code{shared/security/UdpSessionCrypto.java}, lines 142--154: authentication precedes replay admission. \\\bottomrule
 \end{longtable}
-Further implementation entry points: \code{shared/protocol/PacketHeader.java}, \code{shared/transport/internal/LossDetector.java}, \code{shared/transport/internal/UdpSendWorker.java}, \code{server/app/ControlServer.java}, \code{server/sessions/SessionManager.java}, \code{server/routing/ChatRouter.java}, \code{server/routing/FileRelay.java}, and \code{client/httpbridge/LoopbackHttpBridge.java}. These complete the call paths around the excerpts; a short listing alone is not a proof of whole-system correctness.

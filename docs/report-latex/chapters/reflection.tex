@@ -7,13 +7,10 @@
 \textbf{Final ACK versus remote close.} During file rejection/completion, remote CLOSE could overtake the last application ACK. Applying it immediately discarded a pending send. The loop now defers CLOSE while that stream has pending sends, and ACK ranges refresh after the final stream closes. RESET still aborts immediately and deadlines bound the wait. This fixes a specific race without making shutdown wait forever.
 
 \medskip
-\textbf{Concurrency without unbounded buffering.} Virtual threads make waiting affordable but do not bound retained messages. Queue/window limits, per-stream serialization and completion-based admission protect memory. Session listeners run outside the registry lock to avoid lock-order cycles. A slow client is disconnected or its transfer fails instead of silently accepting unlimited work. Tests confirm configured queue peaks, not a formal memory bound for the whole JVM.
-
-\medskip
 \textbf{Pacing versus idle polling.} A 20 ms loop poll delayed newly available send budget during the large-file test. Send-result wakeups and 1 ms polls while work is queued improved dispatch responsiveness, while idle loops retain the 20 ms interval. The tradeoff is more wakeups under sustained load. CUBIC and receiver budgets remain enforced; the change does not bypass them.
 
 \medskip
 \textbf{Integrity versus optimistic completion.} Sender progress and FILE\_FINISH do not prove receiver integrity. Size/hash verification and an application COMPLETE receipt provide that boundary. Separate failure states and locked session storage prevent cancelled or partial files from appearing downloadable, at the cost of disk staging and no resume.
 
 \medskip
-\textbf{Remaining limits.} The server is a trusted single relay; chat/session state is not durable, and transfers do not resume across restart. Tests cover localhost and one fixed family of seeded faults; they do not measure LAN latency distributions, fairness against competing congestion controllers or multi-OS behavior. A next evaluation should repeat the same assertions on separate machines, record latency percentiles and throughput under controlled competing traffic, and add durable history/resume only if the application scope requires them.
+\textbf{Remaining limits.} The server is a trusted single relay; chat/session state is not durable, and transfers do not resume across restart. Localhost tests with seeded faults do not establish LAN latency distributions or fairness against competing congestion controllers. A next evaluation should repeat the same assertions on separate machines, record latency percentiles and throughput under controlled competing traffic, and add durable history/resume only if the application scope requires them.

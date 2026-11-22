@@ -1,50 +1,24 @@
-\subsection{Recorded environment and assertions}
-The completed run on 15 November 2026 used Temurin JDK 21.0.13 and base seed 20261115. The record is \code{docs/test-results/2026-11-15-system-acceptance.md}; it was produced with the changes subsequently committed as \code{d1b069e}. These are recorded results, not new measurements made while writing this report.
-
-JUnit integration uses real local HTTP/TLS/encrypted UDP sockets in one JVM. A separate Chrome run used one server process and two Agent processes. Loopback results do not establish LAN throughput, cross-platform operation or Internet capacity.
+These are recorded functional tests on real loopback HTTP/TLS/encrypted UDP, not new results generated while writing this report. The main run used macOS/Apple Silicon, Temurin JDK 21.0.13 and base seed 20261115 on 15 November 2026.
 
 \begin{table}[!htbp]\centering\small
-\caption{Implemented mechanisms and recorded verification.}\label{tab:tests}
-\begin{tabularx}{\linewidth}{@{}p{3.2cm} X X@{}}\toprule
-Mechanism & Test / evidence & Observed result \\\midrule
-Overall regression & JUnit; JS UI/runner suites & 84 JUnit and 23 JS tests passed; 14 standalone transport checks also passed. \\
-20 real UDP sessions & ServerTwentyUdpSessionsTest & 20 logins; 380 unique global deliveries; 10 direct receipts; no misrouting. \\
-Reconnect & Same test & Four accounts rejoined with new sessions; remaining clients stayed usable. \\
-Slow consumer & Same test, queue limit 64 & At most 64 queued + 16 in flight; slow client removed; other 18 received all 300 messages. \\
-Ordering / HoL & BoundSessionCheck; ServerEncryptedChatTest & Hold a file fragment, receive chat before releasing it, then recover the file. \\
-Retry / ACK races & RetrySchedulingCheck; PeerDispatcherCheck; RemoteCloseAckRaceTest & Late/early ACK and remote CLOSE paths complete without losing the pending receipt. \\
-File integrity & SystemAcceptanceTest & 0, 32767, 32768, 32769 and 104857600-byte baseline files matched. \\
-Security / failure & Stage 3 check; server/file unit tests & Tamper/replay, wrong participant, hash mismatch and terminal-state paths checked. \\
-Browser path & Separate-process Chrome run & Login, chat, upload/accept/download, reject, cancel and logout passed. \\\bottomrule
+\caption{Selected acceptance results and regression evidence.}\label{tab:results}
+\begin{tabularx}{\linewidth}{@{}p{3cm} X@{}}\toprule
+Check & Recorded result \\\midrule
+20 UDP sessions & 20 logins; 380 unique global deliveries; 10 direct deliveries with receipts; four disconnected accounts rejoined. \\
+Slow consumer & Queue bounded at 64 queued + 16 in flight (test override); slow client removed; other clients received all 300 messages. \\
+File integrity & 0, 32767, 32768, 32769 and 104857600-byte files passed byte/hash comparison. \\
+Injected faults & 65537-byte files passed SHA-256 checks under 5\% loss, 50 ms delay, 3\% duplication, 5\% reordering and a combined profile (5\%, 50 ms, 2\%, 3\%); direct chat continued. \\
+Browser, two local Agents & Login, chat, upload/accept/download, hash check, reject/cancel and logout passed. \\
+Regression suites & macOS: 84 JUnit, 23 JavaScript and 14 transport checks (15 Nov); 26 JavaScript and four system methods (21 Nov). Windows: aggregate 84 JUnit and 24 JavaScript passes after workaround (20 Nov). \\\bottomrule
 \end{tabularx}\end{table}
 
-The 100 MiB test streams HTTP upload/download from/to disk and asserts \code{Files.mismatch(source, destination) == -1}; it does not load the entire large file into one test byte array. The recorded destination SHA-256 is:
-\begin{quote}\small\ttfamily
-72b451a5144ddb5aabb601107a7beb78369\\ad1319cf1a39209ddf6b50cf910f4
-\end{quote}
-The two lines above form one hash. The end-to-end acceptance method took about 148 s for all profiles on that machine; this is not a 100 MiB throughput benchmark.
+The Windows run used Oracle JDK 21.0.10 on Windows 11 at \code{1805bd1}. Two initial selector errors required rerunning affected tests with \code{jdk.net.unixdomain.tmpdir=target/uds}; this was not an uninterrupted first-run pass. The Windows runner used two-client mode, not twenty-client mode.
 
-\subsection{Network faults and reproducibility}
-\code{ImpairedDatagramIo} injects faults into encrypted datagrams on the real sockets, with a 256-item scheduled queue. Each fault run transfers 65537 bytes and checks chat delivery, terminal states, byte equality and zero unexpected queue overflow. The stronger held-fragment test above establishes chat progress before the missing file fragment is released; simply sending chat during a transfer would not prove that property.
-
-\begin{table}[!htbp]\centering\small
-\caption{Executed fault profiles; all completed successfully.}
-\begin{tabular}{@{}l r r r r@{}}\toprule
-Profile & Loss & Added delay & Duplicate & Reorder \\\midrule
-Baseline & 0 & 0 ms & 0 & 0 \\
-Loss & 5\% & 0 ms & 0 & 0 \\
-Delay & 0 & 50 ms & 0 & 0 \\
-Duplicate & 0 & 0 ms & 3\% & 0 \\
-Reorder & 0 & 0 ms & 0 & 5\% \\
-Combined & 5\% & 50 ms & 2\% & 3\% \\\bottomrule
-\end{tabular}\end{table}
-
-Faults apply in both directions after binding, including server bootstrap replies; the first raw client bootstrap send bypasses the fixture. Reordering is implemented by additional delay. Per-profile server seeds are base + $100i$, and client seeds add one. A seed fixes random decisions per stream, not OS/thread scheduling or the exact packet count. The combined recorded run dropped 20 packets, duplicated 12 and reordered 9, yet recovered the file.
-
-\noindent\begin{minipage}{\linewidth}
+\textbf{Reproduce.} With JDK 21, Maven and Node.js, run from the repository root:
 \begin{lstlisting}[basicstyle=\small\ttfamily,breaklines=true,frame=single]
 node scripts/run-system-acceptance.cjs --clients 20 \
   --seed 20261115 --execute true
 \end{lstlisting}
-\end{minipage}\par\smallskip
-Run from \code{streamcollab-java} using JDK 21. The runner saves environment metadata, logs and actual results under \code{runtime/system-acceptance/}. Without execution it reports PREPARED\_NOT\_RUN. Full reproduction commands and manual startup are in the project README and \code{FIGURES.md} beside this report.
+This runs system scenarios (twenty sessions, files and faults), not every row's full suite or the browser demo. Use \code{mvn test}, \code{node --test src/test/js/*.test.js} and \code{bash scripts/check-transport.sh} for the respective suites. New evidence goes to \code{runtime/system-acceptance/}; packet counts and timings vary with scheduling.
+
+\textbf{Sources and limits.} Dated records are in \code{docs/test-results/}: \code{2026-11-15-system-acceptance.md}, \code{2026-11-20-windows-rerun.md} and \code{2026-11-21-pr-integration.md}. Faults are injected in-process; these results do not establish three-machine LAN capacity or congestion fairness. The historical 100 MiB file repeats a 32 KiB block; random fault-suite files exercise ordering. Browser actions were not repeated on Windows. No new three-machine demo is claimed here.

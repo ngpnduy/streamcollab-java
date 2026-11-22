@@ -1,6 +1,7 @@
 \documentclass[final]{hcmut-report}
 \usepackage{array,longtable,tabularx,enumitem,float,listings,xcolor,xurl}
 \usepackage[nameinlink]{cleveref}
+\usepackage[section]{placeins}
 \lstdefinestyle{java}{language=Java,basicstyle=\fontsize{8.5}{10}\selectfont\ttfamily,
  keywordstyle=\bfseries,commentstyle=\itshape\color{gray},numbers=left,
  numberstyle=\tiny\color{gray},numbersep=6pt,xleftmargin=1.8em,
@@ -49,14 +50,13 @@
 \input{chapters/workload}
 \section{Scope and Architecture}\input{chapters/introduction}
 \section{Protocol Specification}\input{chapters/protocol}
-\section{Reliability, Flow and Congestion Control}\input{chapters/transport}
-\section{Concurrency and Resource Ownership}\input{chapters/concurrency}
-\section{File Integrity and Security}\input{chapters/security-files}
-\section{Experiments and Requirement Coverage}\input{chapters/evaluation}
+\section{Implementation and Design Tradeoffs}\input{chapters/transport}
+\input{chapters/concurrency}
+\input{chapters/security-files}
+\clearpage
+\section{Testing and Evidence}\input{chapters/evaluation}
 \clearpage
 \section{Challenges, Solutions and Limitations}{\small\setstretch{1.05}\input{chapters/reflection}\par}
-\clearpage
-\appendix
-\section{Source Evidence Index}\input{chapters/code}
-\bibliographystyle{plain}\bibliography{refs/references}
+
+{\small\setstretch{1}\bibliographystyle{plain}\bibliography{refs/references}}
 \end{document}

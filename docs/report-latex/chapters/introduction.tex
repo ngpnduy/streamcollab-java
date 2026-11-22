@@ -1,18 +1,12 @@
-StreamCollab implements authenticated presence, global/direct chat and reliable binary file transfer for 10--20 concurrent clients. The source code for our proposed system is available in this Github repository: \href{https://github.com/ngpnduy/streamcollab-java}{https://github.com/ngpnduy/streamcollab-java}.
-
-We implement TLS/TCP for login and session setup, then UDP for chat, presence and files; TCP does not provide a fallback data path. This satisfies the explicit UDP milestone while retaining the required TCP handshake.
-
-\subsection{Components and design choices}
-The browser uses local HTTP/1.1 to a Java Client Agent. The agent separates UI requests from connection, chat and file services. A central server authenticates sessions, publishes presence and relays messages between authenticated endpoints. The shared transport carries bytes; application codecs interpret JSON controls and binary chunks.
+StreamCollab provides authenticated presence, global/direct chat and reliable file transfer through a central relay. Each browser uses a local Java Client Agent over loopback HTTP; Agents use TLS/TCP for login and key setup, then encrypted UDP for application traffic. The server relays all messages and files. Source: \url{https://github.com/ngpnduy/streamcollab-java}.
 
 \begin{table}[!htbp]\centering\small
-\caption{Why these architectural choices were made.}
-\begin{tabularx}{\linewidth}{@{}p{2.6cm} X X@{}}\toprule
-Choice & Reason & Cost / alternative \\\midrule
-Central relay & One authority for identity, presence and routing. & Two network hops; server bandwidth bottleneck and single point of failure. P2P would require peer discovery/trust management. \\
-Java 21 sockets & Shared types, virtual threads and standard cryptography. & JVM overhead; queue bounds are still necessary. \\
-Local browser + Agent & JavaScript UI without browser UDP access. & Extra local process and HTTP boundary. Raw \code{ServerSocket} implements HTTP; no web framework or WebSocket. \\
-JSON + binary & Inspectable control messages; no Base64 overhead for file bytes. & Two decoders and strict framing/validation are required. \\\bottomrule
+\caption{Main design choices and tradeoffs.}
+\begin{tabularx}{\linewidth}{@{}l X X@{}}\toprule
+Choice & Reason & Tradeoff \\\midrule
+Central relay & One authority for identity and routing & Two hops; single failure/bandwidth bottleneck \\
+Java 21 sockets & Virtual threads and standard cryptography & Explicit queue bounds and synchronization \\
+Local browser + Agent & Browser JavaScript cannot use raw UDP & Extra local process and HTTP boundary \\
+JSON + binary & Readable controls; no Base64 for files & Separate strict decoders \\\bottomrule
 \end{tabularx}\end{table}
-
-\reportfigure{architecture.pdf}{System architecture and trust boundaries.}{Draw \code{diagrams/architecture.mmd}. Show HTTP on loopback, TLS login and encrypted UDP on each client--server hop; the server can decrypt relayed data.}{fig:architecture}
+\reportfigure{architecture.pdf}{Architecture: browser UI, local Agent and trusted relay server.}{Architecture diagram.}{fig:architecture}

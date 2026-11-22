@@ -1,21 +1,22 @@
 # Report figures and test evidence
 
-Four diagrams are already rendered as vector PDFs and embedded in the report. Edit their TikZ sources and run `bash build.sh` to regenerate them and the report. Mermaid files remain as readable alternative specifications.
+Four diagrams are embedded. Architecture is generated from TikZ by `bash build.sh`; the concurrency diagram remains available as an optional asset. The session, chat and file sequence PNGs are preserved unchanged from the former Markdown report; matching Mermaid sources are bundled in `diagrams/`. The PNGs require no Mermaid installation to compile the report.
 
-| Diagram | Editable source | Generated image |
+| Diagram | Editable source | Included image |
 |---|---|---|
 | Architecture | `diagrams/architecture.tex` | `graphics/architecture.pdf` |
-| Message lifecycle | `diagrams/message-sequence.tex` | `graphics/message-sequence.pdf` |
-| File lifecycle | `diagrams/file-sequence.tex` | `graphics/file-sequence.pdf` |
-| Concurrency | `diagrams/concurrency.tex` | `graphics/concurrency.pdf` |
+| Session lifecycle | `diagrams/session-sequence.mmd` | `graphics/session-sequence.png` |
+| Chat lifecycle | `diagrams/chat-sequence.mmd` | `graphics/chat-sequence.png` |
+| File lifecycle | `diagrams/file-sequence.mmd` | `graphics/file-sequence.png` |
+| Concurrency (optional, not included) | `diagrams/concurrency.tex` | `graphics/concurrency.pdf` |
 
-The message sequence is one valid order; ACK and application-receipt arrival order can differ. The concurrency diagram distinguishes the peer-loop owner from socket I/O and application lanes. The file diagram separates verified completion from FINISH.
+To update a sequence image, render its Mermaid source and replace the corresponding PNG. Older TikZ message/file diagrams are retained as alternatives but are not built or included. Sequence arrows illustrate one valid order; concurrent HTTP/UDP progress need not have a single global ordering. The file diagram shows success; rejection/cancellation are explained in the surrounding text.
 
-Only the successful three-machine LAN demonstration remains an insertion frame. The screenshots must come from the real demo; the diagrams and automated test results are separate evidence.
+The testing chapter contains dated results and limitations. Demo screenshots remain optional and must come from an actual run.
 
-## Required demo image
+## Optional demo images
 
-Save a readable screenshot composite as `graphics/demo-success.png`. The LaTeX macro will automatically replace the placeholder after `bash build.sh`.
+If demo evidence is added later, save readable images in `graphics/` and add explicit figure calls in the relevant chapter. Saving an image alone does not insert it into the report.
 
 Topology: one machine runs the server and Carol's Client Agent; the other two run Alice and Bob. Use a small number of cropped panels with readable text:
 
@@ -27,7 +28,7 @@ Use two or three panels at most; avoid shrinking a full desktop into unreadable 
 
 On macOS use Command + Shift + 4 to capture a region. Hide credentials, launch-token fragments, authorization headers and key material. Successful UI screenshots establish the visible LAN workflow, not 20-client capacity, loss recovery or CUBIC fairness.
 
-If you need separate images for readability, replace the single `\reportfigure` call in `chapters/evaluation.tex` with separate calls and unique labels, for example:
+To add separate images for readability, use figure calls with unique labels in the relevant chapter, for example:
 
 ```tex
 \reportfigure{demo-chat.png}{Global and direct chat across three LAN clients.}
@@ -36,17 +37,17 @@ If you need separate images for readability, replace the single `\reportfigure` 
   {Insert actual file and hash screenshots.}{fig:demo-file}
 ```
 
-Also change the preceding reference `Figure~\ref{fig:demo}` to reference the two new labels. Only describe matching SHA-256 if you actually verified it.
+Reference the labels of the figures you add. Only describe matching SHA-256 if you actually verified it.
 
 ## Automated tests (separate from the demo image)
 
-The report retains the recorded automated results and their reproduction command. No test-log screenshot is required by the current LaTeX. To repeat the suite, run from `streamcollab-java` with JDK 21:
+Automated results are included in the testing chapter with dated source records. No test-log screenshot is required. To run the suite separately, use the following command from `streamcollab-java` with JDK 21:
 
 ```sh
 node scripts/run-system-acceptance.cjs --clients 20 --seed 20261115 --execute true
 ```
 
-This starts test endpoints locally; it does not drive your three LAN machines. Keep new measurements separate from the recorded 15 November results unless you deliberately update the date, environment and results in the report.
+This starts test endpoints locally; it does not drive your three LAN machines. Record the actual date, environment and output when collecting new evidence.
 
 ## Optional browser screenshot and manual hash check
 
@@ -80,4 +81,4 @@ bash build.sh
 
 The report is self-contained: the application checkout is only needed to verify excerpt provenance, not to compile. PDFLaTeX must have the supplied template's Vietnamese font packages (`vntex`, T5), plus `tikz`, `standalone`, `listings`, `tabularx`, `cleveref` and the other packages in `main.tex`. Overleaf with a full TeX Live installation is another option.
 
-Open every page after inserting figures. Check image readability, page breaks, captions and references. Search for `Figure placeholder` to confirm that the demo screenshot frame has been replaced before final submission.
+Open every page after inserting figures. Check image readability, page breaks, captions and references. Confirm that every included figure renders and that no unresolved references remain.
