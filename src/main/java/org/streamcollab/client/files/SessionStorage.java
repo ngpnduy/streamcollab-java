@@ -10,6 +10,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
@@ -24,6 +26,10 @@ final class SessionStorage implements AutoCloseable {
     // Stripes avoid an unbounded registry of per-root monitors. FileLock alone throws
     // OverlappingFileLockException rather than waiting for another thread in this JVM.
     private static final Object[] ROOT_MONITORS = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
+
+    // Closing a second descriptor for the same marker can release this JVM's
+    // POSIX lock. Skip local leases before opening a marker during a scan.
+    private static final Set<Path> LOCAL_LEASES = ConcurrentHashMap.newKeySet();
 
     final Path directory;
     private final Path root;
@@ -43,7 +49,9 @@ final class SessionStorage implements AutoCloseable {
             FileChannel owner = null;
             try {
                 owner = FileChannel.open(created.resolve(MARKER), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-                return new Lease(created, owner, owner.lock());
+                Lease acquired = new Lease(created, owner, owner.lock());
+                LOCAL_LEASES.add(created);
+                return acquired;
             } catch (IOException | RuntimeException failure) {
                 if (owner != null) {
                     try { owner.close(); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
@@ -78,6 +86,7 @@ final class SessionStorage implements AutoCloseable {
         long retryDeadline = System.nanoTime() + UNLOCK_GRACE_NANOS;
         try (var entries = Files.newDirectoryStream(root, "file-session-*")) {
             for (Path candidate : entries) {
+                if (LOCAL_LEASES.contains(candidate)) continue;
                 Path marker = candidate.resolve(MARKER);
                 if (Files.isSymbolicLink(candidate) || !Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) continue;
                 try (var old = FileChannel.open(marker, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
@@ -144,7 +153,13 @@ final class SessionStorage implements AutoCloseable {
             try { removeContents(directory); }
             finally {
                 try { lock.release(); }
-                finally { channel.close(); closed = true; }
+                finally {
+                    try { channel.close(); }
+                    finally {
+                        LOCAL_LEASES.remove(directory);
+                        closed = true;
+                    }
+                }
             }
             Files.deleteIfExists(directory.resolve(MARKER));
             Files.deleteIfExists(directory);

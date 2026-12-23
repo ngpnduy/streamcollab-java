@@ -47,6 +47,28 @@ class SessionStorageConcurrencyTest {
     }
 
     @Test @Timeout(30)
+    void scanningLocalSessionsPreservesTheirLocksAgainstOtherProcesses() throws Exception {
+        Path storageRoot = root.resolve("storage");
+        Path ready = root.resolve("child-ready");
+        try (var first = new SessionStorage(storageRoot)) {
+            Path payload = Files.writeString(first.directory.resolve("payload"), "live transfer");
+            // Opening a second session scans the first session's owner marker.
+            try (var second = new SessionStorage(storageRoot)) {
+                Process child = startProbe(storageRoot, ready, root.resolve("release"), "session");
+                try {
+                    awaitReady(ready, child);
+                    assertTrue(Files.exists(payload), "The child reaped an active local session");
+                    assertEquals("live transfer", Files.readString(payload));
+                    assertTrue(Files.isDirectory(second.directory));
+                } finally {
+                    child.destroyForcibly();
+                    child.waitFor(5, TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
+    @Test @Timeout(30)
     void anotherProcessCannotReapLiveStorageAndCrashStorageIsReaped() throws Exception {
         Path ready = root.resolve("child-ready");
         Path release = root.resolve("child-release");
