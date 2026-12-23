@@ -1,14 +1,7 @@
-# Server: sessions, routing and integration contract
+# Server sessions and routing
 
-Owner: Member 2. Reviewers: Member 3 (TLS/binding/security), Member 1 (transport seam), Member 4 (file relay).
-
-**Status:** implemented in `src/main/java/org/streamcollab/server/` with unit and integration tests, merged with
-Members 1/3/5 on main and updated for the 2026-11-08 review (items 01–06, see
-[test-results/2026-11-08-server-review-fixes.md](test-results/2026-11-08-server-review-fixes.md)). UDP traffic runs
-through `ReliableUdpAdapter`, which multiplexes authenticated sessions on one server socket.
-The example configuration enables this adapter. An empty adapter setting selects control-only operation.
-UDP binds are completed on a per-peer worker, never on the shared reader thread (fix of 2026-11-14: a blocking bind on
-the reader pinned virtual-thread carriers and stalled all sessions on 2-CPU machines).
+The example configuration loads `ReliableUdpAdapter`. Setting `transport_adapter_class`
+to an empty value enables TLS diagnostics only. Sessions expire without an authenticated UDP bind.
 
 ## 1. Package layout
 
@@ -22,7 +15,7 @@ the reader pinned virtual-thread carriers and stalled all sessions on 2-CPU mach
 
 Dependency direction: `app -> auth, presence, routing -> sessions`. No server package depends on client or UI code.
 
-## 2. TCP/TLS control protocol (assignment steps 2 and 3)
+## 2. TCP/TLS control protocol
 
 Transport: TLS 1.3 (TLS 1.2 allowed) on `server_tcp_port` (default 9000), server certificate from the
 development CA. Clients must verify the certificate chain **and** the host name/IP (SAN).
@@ -98,9 +91,8 @@ stateDiagram-v2
 
 ## 5. UDP application messages handled by the server
 
-Shared message types are encoded with Member 1's `MessageCodec` (JSON envelope `{type, request_id?, recipient_id?, body}`)
-and `FileChunkCodec` (binary FILE_CHUNK); `server.app.WireMapping` converts them to the server's records (decision D13,
-no second codec). Sender identity always comes from the session — the shared codec rejects unknown fields such as a
+Shared message types are encoded with `MessageCodec` (JSON envelope `{type, request_id?, recipient_id?, body}`)
+and `FileChunkCodec` (binary FILE_CHUNK); `server.app.WireMapping` converts them to the server's records. Sender identity always comes from the session — the shared codec rejects unknown fields such as a
 client-supplied `sender_id`.
 
 | Direction | Type | Body (shared schema) | Stream |
@@ -113,7 +105,7 @@ client-supplied `sender_id`.
 | C↔S | `CHAT_RECEIPT` | `message_id, recipient_id?, status` | global / dm |
 | C→S | `FILE_OFFER` | top-level `recipient_id` + `transfer_id, filename, size_bytes, chunk_size, sha256` | file |
 | S→C | `FILE_OFFER` | same; top-level `recipient_id` = the addressed recipient | file |
-| C↔S | `FILE_ACCEPT` / `FILE_REJECT` / `FILE_FINISH` / `FILE_COMPLETE` / `FILE_CANCEL` | as in task_assignment.md 5.6 | file |
+| C↔S | `FILE_ACCEPT` / `FILE_REJECT` / `FILE_FINISH` / `FILE_COMPLETE` / `FILE_CANCEL` | [transfer control messages](protocol.md) | file |
 | C↔S | `FILE_CHUNK` | binary `FileChunkCodec` envelope: transfer_id, chunk_index, offset, raw data | file |
 
 Session messages in the shared codec use the following bodies.
@@ -126,7 +118,7 @@ Session messages in the shared codec use the following bodies.
 | S→C | `SESSION_ENDED` | `reason` (`LOGOUT`, `REPLACED`, `SLOW_CONSUMER`, `SERVER_SHUTDOWN`, ...) |
 | S→C | `ERROR` | `code, message, retryable, ref_id?` |
 
-**Message IDs (fix for review item 03).** A client's `message_id` / `transfer_id` is 1–64 characters of
+**Message IDs.** A client's `message_id` / `transfer_id` is 1–64 characters of
 `[A-Za-z0-9_.-]` (e.g. the agent's `msg-<uuid>`) and must be unique **per sending client** only. The server delivers a
 chat message under the *delivery ID* `<sender_user_id>:<message_id>` (`:` is reserved for this). Recipients echo the
 delivery ID in their `CHAT_RECEIPT`; the sender always sees its own original `message_id`. Two senders that choose
@@ -139,12 +131,12 @@ The adapter maps a key to a transport stream per peer with `openStream(peer, CON
 
 ## 6. Routing rules
 
-**Global chat (fix for review item 04).** Every other ACTIVE session gets the message through its bounded reliable
-outbound queue; then the sender receives `ACCEPTED_BY_SERVER`. Meaning, agreed for UI and report:
+**Global chat.** Every other ACTIVE session gets the message through its bounded reliable
+outbound queue; then the sender receives `ACCEPTED_BY_SERVER`. The receipt has the following semantics.
 *"the server accepted the message and queued it for every user online at that moment"* — not "everyone has
 received it". A recipient either receives it (the transport is reliable) or, if it cannot keep up and its queue
 overflows, is disconnected with `SLOW_CONSUMER` and drops out of presence. Nothing is skipped silently while a
-recipient stays online. Global chat has no per-recipient delivery receipt (baseline scope).
+recipient stays online. Global chat has no per-recipient delivery receipt.
 
 **Direct chat.** Recipient offline → `CHAT_RECEIPT FAILED/PEER_OFFLINE`. Otherwise the server sends
 `ACCEPTED_BY_SERVER` first, then `CHAT_DELIVER` only to the recipient, and records a pending entry. Only a
@@ -152,12 +144,12 @@ recipient stays online. Global chat has no per-recipient delivery receipt (basel
 `recipient_id` taken from the session. Each pending entry ends exactly once: receipt, `FAILED/TIMEOUT`, or
 `FAILED/PEER_OFFLINE` when the recipient's session ends. Neither status means "read".
 
-**Receipt deadline (fix for review item 02).** The deadline (`chat_receipt_timeout_ms`, monotonic clock) is checked
+**Receipt deadline.** The deadline (`chat_receipt_timeout_ms`, monotonic clock) is checked
 when the receipt is processed, not only by the periodic sweep. Boundary: a receipt at or after the deadline
 (`now - deadline >= 0`) yields `FAILED/TIMEOUT`; the sweep uses the same rule. Completion uses
 `ConcurrentHashMap.remove(key, value)`, so a receipt racing the sweep still produces exactly one final status.
 
-**Duplicates (fix for review item 01).** The first `CHAT_SEND` of a (session, `message_id`) atomically claims the
+**Duplicates.** The first `CHAT_SEND` of a (session, `message_id`) atomically claims the
 ID (check-and-insert under one lock, state PROCESSING → recorded receipt). Only the claiming call routes. A
 duplicate that arrives while the original is still processing is dropped (the original's receipt follows); a later
 duplicate gets the latest receipt re-sent. PROCESSING entries are never evicted from the `chat_dedup_window`.
@@ -227,24 +219,24 @@ blocking waits cheap, but every queue/window has an explicit bound.
 the sender's file lane waits → its queue fills → the adapter stops granting credit on that stream → the sender's
 transport stops sending. Chat lanes are unaffected. If the recipient never drains, the transfer fails explicitly.
 
-**Every outbound path is bounded (fix for review item 05).** Chat deliveries *and* chat receipts go through the same
+**Every outbound path is bounded.** Chat deliveries *and* chat receipts go through the same
 per-recipient gate (window + queue); a client that does not drain its own receipts is a slow consumer too. Messages
 that bypass the gate (`sendUnchecked`) are only file chunks (bounded by the relay window) and file control messages
 (at most ~6 per transfer, bounded by the transfer caps), plus one best-effort `SESSION_ENDED`. Worst-case chat memory
 per recipient is therefore `(window + queue) × message size`, independent of how much a sender submits.
 
-**Transport budget.** Member 1's `PeerState` refuses a send with `BACKPRESSURE` once a peer has 32 pending messages
+**Transport budget.** `PeerState` refuses a send with `BACKPRESSURE` once a peer has 32 pending messages
 or 1 MiB pending payload. The defaults keep chat window (16) + one transfer window (8) within that. With several
 transfers to the same recipient the sum can exceed it, so the adapter must treat a transport `BACKPRESSURE` as
 "wait and retry until the message deadline", not as a final failure (the server has already bounded the memory).
 
-**Chunk sizing (review item 06, resolved with the shared limits).** The transport segments an application message
+**Chunk sizing.** The transport segments an application message
 into ≤ 1005-byte fragments inside 1200-byte datagrams (docs/protocol.md), so a FILE_CHUNK does not have to fit in one
 datagram. The server therefore accepts any `chunk_size` up to `ProtocolLimits.MAX_FILE_CHUNK_SIZE` (65381 B) and
-sizes its relay window in bytes and messages. Member 4 chooses the actual chunk size; the server config can only lower the limits,
+sizes its relay window in bytes and messages. The sender chooses the actual chunk size; the server config can only lower the limits,
 and startup fails if a value exceeds `ProtocolLimits`.
 
-## 9. Transport adapter contract (Members 1/3)
+## 9. Transport adapter contract
 
 `org.streamcollab.server.app.TransportAdapter` (loaded from `transport_adapter_class`, constructor
 `(ServerConfig)`):
@@ -286,16 +278,16 @@ codec and `WireMapping`; grant per-stream receiver credit as `onMessage` stages 
 |---|---|
 | `unit/ServerSessionManagerTest` | binding proof, forged/replayed binds, replace-on-login, limits, bind/heartbeat expiry, listener re-entrancy |
 | `unit/ServerAuthTest` | salted hashes, account file validation, same error for unknown/wrong/disabled, rate limit + recovery |
-| `unit/ServerChatRouterTest` | global fan-out, direct only to recipient, forged receipts ignored, PEER_OFFLINE, timeout vs late receipt; review fixes: 1000 concurrent duplicate pairs → one delivery each (01), receipt after deadline before sweep → TIMEOUT and receipt-vs-sweep race → one outcome (02), same local ID from two senders (03), slow recipient queued in order then disconnected `SLOW_CONSUMER`, never skipped (04), receipts to a slow sender bounded (05) |
+| `unit/ServerChatRouterTest` | global fan-out, direct only to recipient, forged receipts ignored, PEER_OFFLINE, timeout vs late receipt; 1000 concurrent duplicate pairs → one delivery each, receipt after deadline before sweep → TIMEOUT and receipt-vs-sweep race → one outcome, same local ID from two senders, slow recipient queued in order then disconnected `SLOW_CONSUMER`, never skipped, receipts to a slow sender bounded |
 | `unit/ServerFileRelayTest` | authorization, chunk validation, 0-byte file, hash mismatch, upper-case SHA-256, byte-sized relay window, bounded window + backpressure timing, cancel wakes blocked sender, disconnect/timeouts, tombstones |
 | `unit/ServerPresenceAndDispatchTest` | presence revisions + coalescing, heartbeat liveness, wrong endpoint, per-stream order, lane bounds, UDP logout |
-| `unit/ServerWireAndConfigTest` | strict JSON, framing on `TcpFrames`, every outbound type round-trips through `MessageCodec`/`FileChunkCodec`, config validated against `ProtocolLimits` (06) |
+| `unit/ServerWireAndConfigTest` | strict JSON, framing on `TcpFrames`, every outbound type round-trips through `MessageCodec`/`FileChunkCodec`, config validated against `ProtocolLimits` |
 | `integration/ServerTwentyClientsTest` | 20 concurrent TLS logins + binds, presence of 20, global/direct chat with receipts, spoofed session rejected, 5 logouts + 5 silent timeouts without restart, re-login, wrong password, wrong CA rejected, malformed control frames contained |
 | `integration/ServerEncryptedChatTest` | Two clients on real TLS/UDP, authenticated bind retry, heartbeat, chat receipts and binary relay during file-fragment loss |
 
-Run both integration tests with `mvn test`. The 20-client test isolates server routing using an in-memory UDP adapter.
+Run the integration tests with `mvn test`. The 20-client test isolates server routing using an in-memory UDP adapter.
 
-## 12. Trade-offs to explain (defense)
+## 12. Design trade-offs
 
 - **Central relay** (vs P2P): simple authentication, routing, presence and repeatable demo; cost: server is a
   bandwidth bottleneck and single point of failure, and it can read plaintext (client–server encryption only).
@@ -317,5 +309,5 @@ Run both integration tests with `mvn test`. The 20-client test isolates server r
   results in [test-results/2026-11-14-twenty-udp-sessions.md](test-results/2026-11-14-twenty-udp-sessions.md).
   It is loopback in one JVM: no LAN, no browser, no impaired network. `ServerTwentyClientsTest` remains the in-memory
   routing test.
-- Plaintext is visible to the server by design (decision D08).
+- Plaintext is visible to the server by design.
 - No persistence: accounts are loaded at startup; sessions, receipts and transfers do not survive a restart.

@@ -30,7 +30,7 @@ import org.streamcollab.server.sessions.Session;
 import org.streamcollab.server.sessions.SessionManager;
 
 /**
- * TCP/TLS control listener: handshake (assignment step 2), login and session setup (step 3).
+ * TCP/TLS control listener: handshake, login and session setup.
  * Protocol details are in {@code docs/server.md}.
  *
  * <pre>

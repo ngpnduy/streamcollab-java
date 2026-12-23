@@ -13,8 +13,8 @@ import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
 /**
- * HTTP-facing application adapter. A real gateway must implement TLS login and authenticated
- * UDP binding from Stages 1/2; the stage-5 smoke test substitutes a fake only in the test.
+ * HTTP-facing application adapter. The live gateway handles TLS login and
+ * authenticated UDP binding. Smoke tests inject a fake gateway.
  * Chat updates from the authenticated dispatcher are imported from ChatService's local journal.
  */
 public final class AgentBridgeApi {

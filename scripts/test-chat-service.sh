@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if ! java -version 2>&1 | grep -q 'version "21\.'; then
-  echo 'JDK 21 required for Stage 4 chat smoke tests' >&2
+  echo 'JDK 21 required for chat smoke tests' >&2
   exit 1
 fi
 

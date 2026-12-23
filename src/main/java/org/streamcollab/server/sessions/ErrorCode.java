@@ -1,8 +1,7 @@
 package org.streamcollab.server.sessions;
 
 /**
- * Error codes shared by the server modules. Names match the team contract in
- * {@code task_assignment.md} section 5.1 so they can be sent on the wire unchanged.
+ * Error codes shared by the server modules. Enum names are sent on the wire unchanged.
  */
 public enum ErrorCode {
     INVALID_REQUEST(false),

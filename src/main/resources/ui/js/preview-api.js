@@ -1,6 +1,6 @@
 'use strict';
 
-// In-memory adapter for UI development. Member 3's Java client will replace it.
+// In-memory adapter for UI development. The live UI uses the local Java agent.
 // Fictional people reply on timers so both sides of a conversation can be seen.
 window.previewApi = (() => {
   let session = 0;

@@ -3,7 +3,7 @@
 ## Environment and scope
 
 - macOS, Apple Silicon; Eclipse Temurin JDK 21.0.13; Maven; Node.js; Google Chrome.
-- Branch: `codex/assignment-completion`, based on merge commit `055bc8a56289fbaf51b6b3461ff7d361cc5705e5`, plus the completion changes in the working tree.
+- Based on merge commit `055bc8a56289fbaf51b6b3461ff7d361cc5705e5`, plus the completion changes in the working tree.
 - Base seed: `20261115`. Tests use temporary accounts/certificates and OS-assigned ports.
 - Automated integration tests use real loopback HTTP, TLS and encrypted UDP sockets in one JVM. A separate browser run starts one server and two agents as separate processes.
 - This record supersedes earlier missing-integration notes for the scenarios below. Older dated records remain historical evidence.
@@ -14,12 +14,12 @@
 |---|---|
 | JUnit suite, including system acceptance | 84 tests; 0 failures, errors or skipped tests |
 | JavaScript UI and runner tests | 23 tests passed |
-| Member 1 transport checks | 14 standalone checks passed |
-| Member 3 Stage 2 | 27 lifecycle, 43 supervisor and 3 real TLS checks passed |
-| Member 3 Stage 3 | 47 encryption/replay checks passed |
-| Member 3 Stage 4 | 638 chat service checks passed |
-| Member 3 Stage 5 | 46 HTTP and 19 mock checks passed |
-| Member 3 Stage 6 | 5 teardown and 41 Agent integration checks passed; bindings cleaned up |
+| Transport checks | 14 standalone checks passed |
+| Connection | 27 lifecycle, 43 supervisor and 3 real TLS checks passed |
+| UDP security | 47 encryption/replay checks passed |
+| Chat | 638 chat service checks passed |
+| HTTP bridge | 46 HTTP and 19 mock checks passed |
+| Client agent | 5 teardown and 41 Agent integration checks passed; bindings cleaned up |
 | Real file transfer | 0, 32767, 32768, 32769 and 104857600 bytes passed byte comparison and SHA-256 verification |
 | Fault profiles | Loss, delay, duplication, reordering and combined faults passed with concurrent direct chat |
 | Twenty sessions | 20 successful logins, 380 unique global deliveries and 10 recipient-only direct deliveries with receipts |

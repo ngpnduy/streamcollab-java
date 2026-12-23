@@ -13,10 +13,10 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Stage 3 security module: directional AES-256-GCM with packet-number nonces,
+ * Directional AES-256-GCM with packet-number nonces,
  * authenticated header bytes and a bounded anti-replay window.
  *
- * NO UDP header serialization is performed here: Member 1 owns wire framing.
+ * The transport codec serializes the UDP header.
  * Header MUST include session ID and packet number per the shared protocol.
  * Packet number supplied by transport MUST equal the value in header.
  *

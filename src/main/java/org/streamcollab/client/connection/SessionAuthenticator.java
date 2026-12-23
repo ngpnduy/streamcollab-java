@@ -1,7 +1,7 @@
 package org.streamcollab.client.connection;
 
 /**
- * Member 2's login request/response framing will be implemented here later.
+ * Exchanges login frames over the verified control channel.
  * Implementations must validate server acceptance and return a FRESH session.
  */
 @FunctionalInterface

@@ -4,7 +4,6 @@ Status: PASS (with one documented environment workaround; its cause was correcte
 
 - Case/system IDs: full JUnit suite (including `SystemAcceptanceTest`, `ServerEncryptedChatTest`), JavaScript UI tests
 - Commit: `1805bd1` (`main` after PR #6, final chat UI)
-- Operator: Member 5
 - Environment: real localhost, single machine
 - JDK / Maven / OS: Oracle JDK 21.0.10, Apache Maven 3.10.0, Windows 11 Home (10.0.26300), Git Bash; Node.js for UI tests
 - Purpose: confirm that the final `main` (CUBIC transport + redesigned UI) still passes on Windows; the 2026-11-15

@@ -1,6 +1,6 @@
 package org.streamcollab.client.connection;
 
-/** Member 1/2/3 will implement the agreed authenticated bind exchange. */
+/** Binds the UDP endpoint to the authenticated session. */
 @FunctionalInterface
 public interface UdpBinder {
     BoundUdpSession bind(VerifiedControlChannel channel, AuthenticatedSession session)

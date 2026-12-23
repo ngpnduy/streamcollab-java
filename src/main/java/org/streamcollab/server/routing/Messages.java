@@ -7,12 +7,12 @@ import java.util.regex.Pattern;
 import org.streamcollab.server.sessions.ErrorCode;
 
 /**
- * Typed application messages handled by the server (task_assignment.md 5.5 and 5.6).
+ * Typed application messages handled by the server.
  *
  * <p>These records are the server's view of the wire messages after decoding. The JSON mapping
  * ({@code {type, request_id?, body}} with snake_case fields) lives in
  * {@code org.streamcollab.server.app.WireMapping}; the binary FILE_CHUNK envelope belongs to the
- * shared protocol (Member 1). Records that implement both {@link Inbound} and {@link Outbound}
+ * shared protocol. Records that implement both {@link Inbound} and {@link Outbound}
  * are relayed unchanged.
  *
  * <p>Buffer ownership: {@link FileChunk#data()} is never mutated by the server; the same array

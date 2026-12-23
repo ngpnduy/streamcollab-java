@@ -13,7 +13,7 @@ import java.util.Arrays;
 public final class UdpSessionCryptoSmokeTest {
     private static int assertions;
     private static final byte[] H = "version=1;session=demo;packet=...".getBytes(StandardCharsets.UTF_8);
-    private static final byte[] P = "member3:hello".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] P = "stream:hello".getBytes(StandardCharsets.UTF_8);
 
     public static void main(String[] args) throws Exception {
         byte[] secret = UdpSessionCrypto.newSessionSecret();
@@ -116,7 +116,7 @@ public final class UdpSessionCryptoSmokeTest {
         }
         Arrays.fill(secret, (byte) 0);
         Arrays.fill(otherSecret, (byte) 0);
-        System.out.println("PASS: " + assertions + " Member 3 stage 3 AES-GCM and replay checks");
+        System.out.println("PASS: " + assertions + " AES-GCM and replay checks");
     }
 
     private static void check(boolean truth, String message) {

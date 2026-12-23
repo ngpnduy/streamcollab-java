@@ -107,9 +107,7 @@ public class MessageSchemas {
         @JsonProperty("transfer_id") String transferId,
         @JsonProperty(value = "chunk_index", required = true) long chunkIndex,
         @JsonProperty(value = "offset", required = true) long offset
-        // field 'data' (byte[]) is deliberately excluded from this schema JSON
-        // because file chunk is not Base64 encoded on UDP
-        // MessageCodec will handle appending raw bytes in this metadata
+        // FileChunkCodec encodes the raw bytes after the binary metadata.
     ) implements AppMessage.MessageBody {}
 
     public record FileFinishBody(

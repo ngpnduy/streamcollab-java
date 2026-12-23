@@ -1,6 +1,6 @@
 # PR integration review — 2026-11-21
 
-PR #8 provides functional file names; PR #7 updates the system runner, fixture generator and report. The integration keeps the functional names and preserves `task_assignment.md`.
+PR #8 provides functional file names; PR #7 updates the system runner, fixture generator and report. The integration keeps the functional names.
 
 Review fixes:
 - Resolve rename/content conflicts in the runner and fixture generator. Update new documentation/test references to the current names, including `twenty-udp-sessions.md`.

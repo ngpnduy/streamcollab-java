@@ -16,7 +16,7 @@ class RemoteCloseAckRaceTest {
     void remoteCloseWaitsForTheTerminalMessageAck() throws Exception {
         try (var a = endpoint(); var b = endpoint();
              var aw = new UdpSendWorker(a, 8); var bw = new UdpSendWorker(b, 8);
-             var alice = new UdpTranport(); var bob = new UdpTranport()) {
+             var alice = new UdpTransport(); var bob = new UdpTransport()) {
             var holdAcks = new AtomicBoolean();
             var sawClose = new CountDownLatch(1);
             var ar = alice.bindPeer("bob", 7, true, UdpAckOnlyCheck::testSeal, wire -> {

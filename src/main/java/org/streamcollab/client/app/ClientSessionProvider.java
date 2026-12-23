@@ -3,7 +3,7 @@ package org.streamcollab.client.app;
 import org.streamcollab.client.connection.*;
 import org.streamcollab.shared.transport.ReliableTransport;
 
-/** Member 2's server-specific login/binding contract; no wire handshake is invented here. */
+/** Provides TLS login and UDP binding for a server protocol. */
 public interface ClientSessionProvider {
     interface Identity extends AuthenticatedSession {
         String userId();

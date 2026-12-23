@@ -11,7 +11,7 @@ import org.streamcollab.server.sessions.Session;
 
 /**
  * Integration seam between the server application and the shared UDP stack
- * ({@code shared.transport} by Member 1, {@code shared.security} by Member 3).
+ * ({@code shared.transport}, {@code shared.security}).
  *
  * <p>The adapter owns the UDP socket on {@code server_udp_port}, decrypts/authenticates packets,
  * runs reliability, decodes application messages with the shared codec and calls the

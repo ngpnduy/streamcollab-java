@@ -111,7 +111,7 @@ class ServerEncryptedChatTest {
         byte[] original = new byte[32769];
         new Random(17).nextBytes(original);
         String cursor = (String) data(bob).get("cursor");
-        String id = offerFile(alice, client, original, "file-1", "bản thử.bin");
+        String id = offerFile(alice, client, original, "file-1", "sample – résumé.bin");
         String path = "/api/transfers/" + id;
         await(() -> "OFFERED".equals(transferState(bob, id)), "Bob sees incoming file offer");
         var events = request(bob, "/api/events?after=" + cursor, null);

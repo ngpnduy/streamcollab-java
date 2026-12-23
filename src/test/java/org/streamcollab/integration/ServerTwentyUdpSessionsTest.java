@@ -68,15 +68,15 @@ import org.streamcollab.shared.transport.ReliableTransport.StreamPurpose;
 import org.streamcollab.shared.transport.TransportEvent;
 
 /**
- * Member 2 system check: twenty real sessions through the real server stack — TLS login, HMAC UDP binding,
- * AES-GCM authenticated datagrams, Member 1's reliable UDP transport with per-session AIMD, and the server's
- * {@link ReliableUdpAdapter} — on loopback in one JVM. It follows the Member 5 twenty-session plan
- * (docs/system-runbook.md) and adds the slow-receiver check:
+ * System check: twenty real sessions through the real server stack — TLS login, HMAC UDP binding,
+ * AES-GCM authenticated datagrams, reliable UDP transport with per-session congestion control, and the server's
+ * {@link ReliableUdpAdapter} — on loopback in one JVM. It follows the twenty-session scenario
+ * (docs/testing.md) and adds the slow-receiver check:
  *
  * <ol>
  *   <li>20 concurrent logins; every client sees all 20 users in presence.</li>
  *   <li>All 20 send a global message at the same time; user02..user11 send direct messages to
- *       user12..user20 (Member 5's fixed pairs). Each global message reaches every other online user exactly
+ *       user12..user20 (fixed pairs). Each global message reaches every other online user exactly
  *       once; each direct message reaches only its recipient; senders get DELIVERED_TO_RECIPIENT.</li>
  *   <li>Concurrent disconnect while others keep chatting: user05/user15 log out, user10/user20 vanish
  *       silently. The server ends the sessions (LOGOUT / heartbeat or transport timeout), releases their UDP
@@ -351,7 +351,7 @@ class ServerTwentyUdpSessionsTest {
             // ---- 2. concurrent global + direct chat
             Map<String, String> directPairs = new LinkedHashMap<>();
             for (int i = 0; i < 10; i++) {
-                directPairs.put(user(i + 2), user(12 + i % 9)); // Member 5 plan: user02..11 -> user12..20
+                directPairs.put(user(i + 2), user(12 + i % 9)); // user02..11 -> user12..20
             }
             CountDownLatch go = new CountDownLatch(1);
             List<Future<?>> sends = new ArrayList<>();

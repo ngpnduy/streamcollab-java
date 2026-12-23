@@ -1,6 +1,4 @@
-# Application protocol baseline
-
-Owner: Member 1; security review by Member 3; congestion review by Member 4.
+# Wire protocol
 
 Version 1 is implemented by the shared protocol and transport packages. Run `bash scripts/check-transport.sh` at the project root for the standalone checks. See the [stream lifecycle](diagrams/transport-stream.mmd) and [packet lifecycle](diagrams/transport-packet.mmd).
 
@@ -32,7 +30,6 @@ ACK processing tracks transport receipt, not application delivery. Receiver admi
 
 ## Application message families
 
-
 ```text
 CHAT_SEND       {message_id, target, text}
 CHAT_DELIVER    {message_id, sender_id, target, text, server_time}
@@ -44,16 +41,11 @@ target = {kind: GLOBAL} | {kind: DIRECT, user_id}
 status = ACCEPTED_BY_SERVER | DELIVERED_TO_RECIPIENT | FAILED
 ```
 
-Direct-message delivery requires an application receipt from the destination agent. Global chat exposes server acceptance only in the baseline. Neither status means the user has read the message. Presence updates are full snapshots with increasing revisions for the current server instance.
-### 5.6 File service
+Direct-message delivery requires an application receipt from the destination agent. Global chat exposes server acceptance only. Neither status means the user has read the message. Presence updates are full snapshots with increasing revisions for the current server instance.
+
+### File transfer
 
 ```text
-async offer_file(recipient_id, local_file_handle) -> TransferId
-async accept_file(transfer_id, destination_handle)
-async reject_file(transfer_id, reason)
-async cancel_transfer(transfer_id)
-get_transfer(transfer_id) -> TransferSnapshot
-
 FILE_OFFER    {transfer_id, filename, size_bytes, chunk_size, sha256, sender_id?}
 FILE_ACCEPT   {transfer_id}
 FILE_REJECT   {transfer_id, reason}
@@ -65,17 +57,7 @@ FILE_CANCEL   {transfer_id, reason}
 
 The offer is addressed to a recipient in its routing envelope. The server stores the authorized sender/recipient association for the transfer and validates subsequent messages against it. Clients cannot redirect an existing transfer by changing a payload field.
 
-```text
-TransferSnapshot = {
-    transfer_id,
-    direction: SEND | RECEIVE,
-    state: OFFERED | ACCEPTED | TRANSFERRING | VERIFYING
-         | COMPLETED | FAILED | CANCELLED | REJECTED,
-    total_bytes,
-    transferred_bytes,
-    error?
-}
-```
+For the browser snapshot and available actions, see [file transfer](local-http-api.md#file-transfer).
 
 Sender progress counts unique file bytes acknowledged by the server; receiver progress counts unique bytes written locally. The UI labels these stages accordingly. `FILE_FINISH` is not completion. Only successful recipient verification followed by `FILE_COMPLETE` permits sender state `COMPLETED`.
 
@@ -87,7 +69,7 @@ Chat order is per stream; there is no total global order across all streams. `CH
 
 The binding exchange and heartbeats must not depend on a blocked file stream. Presence snapshots carry increasing revisions scoped to a server instance; clients reset revision state on a new server/session context.
 
-## Receiver credit (current transport implementation)
+## Receiver credit
 
 The ACK credit field is an absolute session-wide window measured in logical DATA fragments. The receiver advertises the smaller of free application event slots and free reassembly fragment slots across open streams. An unused assembly slot contributes the maximum fragment count of one message. An existing assembly contributes its missing fragments. Stream admission and ordering checks still apply. One event slot supports a conservative window of one fragment even for a multi-fragment message.
 
@@ -118,7 +100,7 @@ ACK plaintext contains four-byte receiver credit, four-byte range count, then 16
 
 ## Stream and packet lifecycle
 
-After endpoint verification, both sides call `UdpTranport.bindPeer` with the same session ID and opposite client/server roles. Publish its returned route only for the verified endpoint. A bound peer starts with a bidirectional management stream numbered 1. The client allocates odd application IDs from 3, the server even IDs from 2. Up to 31 active application streams per initiator share the session. The opener and responder can both send on each application stream. Each direction has its own sequence starting at zero.
+After endpoint verification, both sides call `UdpTransport.bindPeer` with the same session ID and opposite client/server roles. Publish its returned route only for the verified endpoint. A bound peer starts with a bidirectional management stream numbered 1. The client allocates odd application IDs from 3, the server even IDs from 2. Up to 31 active application streams per initiator share the session. The opener and responder can both send on each application stream. Each direction has its own sequence starting at zero.
 
 A management message is one reliable DATA fragment on stream 1. Its six bytes are opcode (OPEN=1, CLOSE=2, RESET=3), stream ID (four bytes), and purpose (CONTROL=1, CHAT=2, FILE=3 for OPEN, otherwise zero). The peer applies operations in management sequence order. It withholds ACK for an early operation and re-ACKs a previously applied operation when retried. OPEN completes after remote admission. Management operations have a bounded 30-second deadline, use the DATA congestion budget and can proceed at zero application credit. Failure of the ordered management stream tears down the local session.
 
@@ -134,9 +116,9 @@ Supply one `TransportFeedback` per bound peer. The transport polls its byte budg
 
 ## Application and file encoding
 
-Use `MessageCodec` for the strict UTF-8 JSON envelope. An initial FILE_OFFER carries a required top-level `recipient_id`. The session owner verifies the route and subsequent transfer association. Control/chat streams deliver JSON. FILE streams deliver binary chunks. MessageReceived includes the negotiated purpose.
+Use `MessageCodec` for the strict UTF-8 JSON envelope. An initial FILE_OFFER carries a required top-level `recipient_id`. The session owner verifies the route and subsequent transfer association. Control/chat streams deliver JSON. FILE streams carry JSON controls and binary chunks. MessageReceived includes the negotiated purpose.
 
-The binary FILE_CHUNK envelope contains version 1 (one byte), UTF-8 transfer ID length (two bytes), transfer ID (1–128 bytes), nonnegative chunk index and absolute byte offset (eight bytes each), followed by raw file data. The enclosing reassembled message supplies its length. Maximum chunk data is 65381 bytes and maximum file size is 100 MiB. File owners validate offsets against the negotiated offer and perform filesystem and hash checks.
+The binary FILE_CHUNK envelope contains version 1 (one byte), UTF-8 transfer ID length (two bytes), transfer ID (1–128 bytes), nonnegative chunk index and absolute byte offset (eight bytes each), followed by raw file data. The enclosing reassembled message supplies its length. Maximum chunk data is 65381 bytes and maximum file size is 100 MiB. File services validate offsets against the negotiated offer and perform filesystem and hash checks.
 
 ## Verification and integration boundaries
 
@@ -144,23 +126,18 @@ The binary FILE_CHUNK envelope contains version 1 (one byte), UTF-8 transfer ID 
 
 For socket-free client/server service tests, construct the test fixture `new MockTransportPair("alice", "server")` and inject `client()` or `server()` as a `ReliableTransport`. Each endpoint has a bounded receive queue. Use the UDP checks for retransmission and wire behavior.
 
-`ServerEncryptedChatTest` runs the team server, TLS login, authenticated UDP bind, direct and global chat, and recipient receipts. The file relay test holds one encrypted fragment while a chat arrives, then allows retry and verifies the recovered bytes. FILE streams carry JSON controls or a binary chunk beginning with version byte 1. Both endpoints accept a per-peer `TransportFeedback` factory for the congestion controller and a `DatagramIo.Factory` for testing loss on the wire.
+`ServerEncryptedChatTest` runs the server, TLS login, authenticated UDP bind, direct and global chat, and recipient receipts. The file relay test holds one encrypted fragment while a chat arrives, then allows retry and verifies the recovered bytes. FILE streams carry JSON controls or a binary chunk beginning with version byte 1. Both endpoints accept a per-peer `TransportFeedback` factory for the congestion controller and a `DatagramIo.Factory` for testing loss on the wire.
 
-## Server control channel and UDP binding (Member 2)
+## Server control channel and UDP binding
 
 The TLS control channel uses the same framing as `TcpFrames` (unsigned 32-bit big-endian length, 1–65536 bytes, UTF-8 JSON). Its HELLO/LOGIN/PING/LOGOUT exchange, the `bind_key`/`key_material` issued in `LOGIN_OK`, and the HMAC endpoint-binding proof are specified in [server.md](server.md) sections 2–3. The server-side mapping between `MessageCodec`/`FileChunkCodec` and the server's message records is `org.streamcollab.server.app.WireMapping` ([server.md](server.md) section 5).
 
-## Member 3 delivery metadata integration (2026-11-07)
+## Chat delivery metadata
 
-`CHAT_DELIVER.body.target` is now required by MessageCodec. GLOBAL has only kind;
+`CHAT_DELIVER.body.target` is required by MessageCodec. GLOBAL has only kind;
 DIRECT has kind and the intended recipient's user_id. `server_time` on the wire
 is a nonnegative epoch-millisecond integer. HTTP renders it as an ISO timestamp.
-This is a shared schema extension for Members 1/2 to review when integrating
-server routing; older deliveries without target are rejected by the new codec.
-It does not change the packet layout or fabricate a LOGIN_OK/binding schema.
-See [Client Agent handoff](client-agent.md) for the provider seam,
-receipt boundary, heartbeat defaults and exact HTTP/UI payloads.
-
+Deliveries without a target are rejected. See the [local HTTP API](local-http-api.md) for event payloads.
 
 ## Congestion control
 
@@ -192,6 +169,6 @@ real UDP sockets and deliberately held ACKs.
 
 SystemAcceptanceTest uses real TLS login, encrypted UDP, HTTP upload/download and disk-backed file storage.
 It verifies empty and chunk-boundary files, a streamed 100 MiB baseline, and separate loss/delay/duplicate/reorder
-profiles followed by a combined seeded profile. See tools/network_simulator/README.md for parameters.
+profiles followed by a combined seeded profile. See [test profiles](testing.md) for parameters.
 ServerEncryptedChatTest additionally holds one file fragment until chat arrives, then checks byte recovery.
 CubicControllerTest checks pacing, recovery epochs, application-limited behavior and window growth.

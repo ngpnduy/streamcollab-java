@@ -15,8 +15,8 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
 
 /**
- * Diagnostic TLS client for the server's control channel (demonstrates assignment steps 2-3
- * before the Client Agent exists). Verifies the server certificate against a truststore and
+ * Diagnostic TLS client for the server's control channel.
+ * Verifies the server certificate against a truststore and
  * checks the host name; there is no trust-all option.
  *
  * <pre>

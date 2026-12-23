@@ -59,7 +59,7 @@ public final class FileRelay implements SessionListener {
      *                        {@code max(1, min(maxWindowChunks, windowBytes / chunk_size))} chunks, so memory stays
      *                        bounded in bytes whatever chunk size the file service negotiates
      * @param maxWindowChunks cap in messages, so relayed chunks fit the transport's per-peer pending-message
-     *                        budget (Member 1: 32 messages / 1 MiB per peer)
+     *                        budget (32 messages / 1 MiB per peer)
      */
     public record Limits(long maxFileSizeBytes, int maxChunkSize, int maxFilenameBytes, int maxActivePerUser,
                          int maxActiveTotal, long windowBytes, int maxWindowChunks, long admissionTimeoutMs,

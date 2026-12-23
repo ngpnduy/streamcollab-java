@@ -1,37 +1,13 @@
 # Local HTTP API
 
-Owners: Members 3/5. The live Agent uses Member 4's file service. See
-[real agent/provider handoff](client-agent.md).
+The browser talks to a Java agent on the same device. Start it with
+`bash scripts/run-agent.sh 8766` and open its private launch URL.
+The browser reads the token from the URL fragment and removes it from the address bar.
+Keep the entire launch URL private. Serve the UI from the agent origin.
 
-## Java mock available now
-
-Requires JDK 21 and Maven:
-
-```sh
-bash scripts/run-mock-agent.sh
-# Optional fixed port:
-bash scripts/run-mock-agent.sh 8765
-```
-
-Open the private fragment URL printed by the trusted local launcher. Do not
-share it or capture it in reports. Stop with Ctrl-C. Package UI files under
-`src/main/resources/ui/` (index.html plus external JS/CSS); the launch script
-includes that directory. Without assets, `/` returns 404 but APIs still work.
-A separate frontend dev origin is not supported.
-
-The supplied Member 5 UI is now packaged in that directory. The default mode
-uses this Java bridge for login/chat/state/events; `/#preview=1` explicitly
-selects the separate original in-memory preview. File controls are enabled
-for an online live Agent session. A real provider can supply authenticated presence; the development
-mock has no presence. Direct sends also accept an entered user ID.
-See [UI review and verification](ui-api-review.md).
-
-`org.streamcollab.dev.MockAgent` accepts any schema-valid credentials, ignores
-the remote host, emits CONNECTING → AUTHENTICATING → ONLINE synchronously, and
-returns ONLINE in login's 202 response. After 250 ms chat gets simulated server
-acceptance; direct chat also gets simulated recipient delivery. No actual TLS,
-UDP, accounts, incoming messages, presence or file service is exercised. Do not
-use this fixture as the real Client Agent or claim its results as E2E evidence.
+The live agent uses `ServerSessionProvider`. For isolated UI development,
+`bash scripts/run-mock-agent.sh 8765` simulates login and chat receipts.
+The `/#preview=1` view uses in-memory sample data. Neither mode exercises the network protocol.
 
 ## Common rules
 
@@ -220,7 +196,7 @@ client timeout comfortably above one second (e.g. six seconds).
 }
 ```
 
-The bridge also emits PRESENCE_CHANGED (see the Stage-6 handoff). Status data contains
+The bridge also emits PRESENCE_CHANGED. Status data contains
 message_id/status and optional recipient_id/error_code, no text/target. Keep
 outbound text/target from submission/snapshot. Apply the entire page, then save
 next_cursor; empty pages preserve it. Reconcile messages by ID.
@@ -232,7 +208,7 @@ direct conversation peer only after explicit DIRECT metadata is validated.
 Legacy test fixtures with no target are shown in the group chat with an
 unavailable-channel label; they are never guessed into a private chat. Real wire deliveries missing target are rejected.
 
-Mock retains 256 unified events (journal configurable 2–4096). Expired,
+The agent retains 256 unified events (journal configurable 2–4096). Expired,
 foreign, malformed or future cursors return 409:
 
 ```json
@@ -265,9 +241,9 @@ on code, not message. Retryable indicates possible recovery, not blind replay.
 | 415 | UNSUPPORTED_MEDIA_TYPE | false | Use exact application/json |
 | 429 | BACKPRESSURE | true | Back off; retain command ID within dedup window |
 | 431 | HEADERS_TOO_LARGE | false | Reduce headers/request line |
-| 501 | FILE_SERVICE_NOT_READY | false | Disable file actions until adapter exists |
+| 501 | FILE_SERVICE_NOT_READY | false | Use the live agent for transfers |
 | 503 | INTERRUPTED | true | Retry poll when available |
-| 503 | SESSION_PROVIDER_NOT_READY | false | Install/configure Member 2 session provider and restart |
+| 503 | SESSION_PROVIDER_NOT_READY | false | Configure the session provider and restart |
 | 500 | LOCAL_ERROR | false | Surface local agent error |
 
 Header framing and size validation precede routing. Binary uploads are
@@ -330,9 +306,6 @@ using a temporary object URL. Verified receive files belong to the active
 session and are removed when it ends. The agent stores staged and received
 bytes under `~/.streamcollab/file-sessions`.
 
-Implemented PRESENCE_CHANGED data:
+`PRESENCE_CHANGED` payload
 `{"revision":1,"available":true,"users":[{"user_id":"user-b","display_name":"User B","status":"ONLINE"}]}`.
-Session loss emits available false with an empty list; see Stage-6 handoff.
-Proposed generic ERROR data:
-`{"code":"REMOTE_FAILED","message":"Remote operation failed.","retryable":false}`.
-The generic ERROR event is not emitted today.
+Session loss emits available false with an empty list.

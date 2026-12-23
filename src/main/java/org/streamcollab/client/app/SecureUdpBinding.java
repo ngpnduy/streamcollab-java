@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class SecureUdpBinding implements ClientSessionProvider.Binding {
     private final String peer;
-    private final UdpTranport transport = new UdpTranport();
+    private final UdpTransport transport = new UdpTransport();
     private final DatagramIo io;
     private final UdpSendWorker sender;
     private final UdpSessionCrypto crypto;

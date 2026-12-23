@@ -52,7 +52,7 @@ public final class BoundSessionCheck {
 
         try (var a = endpoint(); var b = endpoint();
              var aw = new UdpSendWorker(a, 8); var bw = new UdpSendWorker(b, 8);
-             var alice = new UdpTranport(); var bob = new UdpTranport()) {
+             var alice = new UdpTransport(); var bob = new UdpTransport()) {
             var controller = new Feedback();
             var resetId = new AtomicInteger(-1);
             var release = new AtomicBoolean();

@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec;
  * </pre>
  *
  * {@code bind_key} is a per-session secret delivered only over verified TLS in LOGIN_OK. A source
- * address or a claimed session ID alone is never sufficient to bind (task_assignment.md 5.5).
+ * address or a claimed session ID alone is never sufficient to bind.
  * Each nonce may be used once per session, so a captured UDP_BIND cannot be replayed from
  * another endpoint.
  */

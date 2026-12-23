@@ -15,7 +15,7 @@ import org.streamcollab.shared.protocol.ProtocolLimits;
 import org.streamcollab.shared.protocol.TcpFrames;
 
 /**
- * TLS control-channel framing, built on the shared {@link TcpFrames} (decision D13: one framing
+ * TLS control-channel framing, built on the shared {@link TcpFrames} (one framing
  * implementation for client and server).
  *
  * <pre>

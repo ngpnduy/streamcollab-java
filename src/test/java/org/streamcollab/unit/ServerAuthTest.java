@@ -41,12 +41,12 @@ class ServerAuthTest {
     void accountFileRoundTripsAndRejectsMalformedEntries() throws Exception {
         Path dir = Files.createTempDirectory("accounts");
         Path file = dir.resolve("accounts.properties");
-        Account a = new Account("alice", "Alice Nguyễn", hasher.hash("pw".toCharArray(), FAST), false);
+        Account a = new Account("alice", "Alice O’Connor", hasher.hash("pw".toCharArray(), FAST), false);
         Account b = new Account("bob", "Bob", hasher.hash("pw2".toCharArray(), FAST), true);
         AccountStore.save(file, List.of(a, b));
         AccountStore loaded = AccountStore.load(file);
         assertEquals(2, loaded.size());
-        assertEquals("Alice Nguyễn", loaded.find("alice").orElseThrow().displayName());
+        assertEquals("Alice O’Connor", loaded.find("alice").orElseThrow().displayName());
         assertTrue(loaded.find("bob").orElseThrow().disabled());
         assertFalse(Files.readString(file).contains("pw2"), "no plaintext passwords on disk");
 

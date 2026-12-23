@@ -4,8 +4,7 @@ import java.util.concurrent.CompletionStage;
 import org.streamcollab.server.sessions.Session;
 
 /**
- * Integration seam to the shared reliable UDP transport (Member 1) and security layer
- * (Member 3). The server never touches sockets or ciphers directly.
+ * Integration seam to the shared reliable UDP transport and security layer. The server never touches sockets or ciphers directly.
  *
  * <p>Contract (mirrors {@code send(peer_id, stream_id, message_id, payload, deadline)}):
  * <ul>

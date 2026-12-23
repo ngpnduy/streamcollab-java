@@ -13,7 +13,7 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 
-/** Builds the server-side JSSE context from a PKCS#12 keystore (decision D10: development CA). */
+/** Builds the server-side JSSE context from a PKCS#12 keystore (development CA). */
 public final class TlsContexts {
     /** Only modern protocol versions; TLS 1.3 preferred. */
     static final List<String> PROTOCOLS = List.of("TLSv1.3", "TLSv1.2");

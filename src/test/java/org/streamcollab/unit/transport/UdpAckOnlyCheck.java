@@ -15,7 +15,7 @@ public final class UdpAckOnlyCheck {
     public static void main(String[] args) throws Exception {
         try (var a = endpoint(); var b = endpoint();
              var aw = new UdpSendWorker(a, 4); var bw = new UdpSendWorker(b, 4);
-             var alice = new UdpTranport(); var bob = new UdpTranport()) {
+             var alice = new UdpTransport(); var bob = new UdpTransport()) {
             int stream = alice.openStream("bob", StreamPurpose.CHAT).toCompletableFuture().get(2, TimeUnit.SECONDS);
             int remote = bob.openStream("alice", StreamPurpose.CHAT).toCompletableFuture().get(2, TimeUnit.SECONDS);
             check(stream == remote, "Expected matching pre-opened stream IDs");

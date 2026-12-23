@@ -18,7 +18,7 @@ import org.streamcollab.server.sessions.Session;
 /**
  * In-memory stand-in for the shared reliable UDP transport (test tree only). It delivers typed
  * messages directly, so server routing/session logic can be integration-tested with the real
- * TLS control server before Member 1's transport is merged. It provides no reliability or
+ * TLS control server in isolation. It provides no reliability or
  * encryption and is not a second transport implementation.
  */
 final class ServerFakeTransport implements TransportAdapter {

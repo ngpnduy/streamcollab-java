@@ -12,7 +12,7 @@ const crypto = require('node:crypto');
 const chunk = Number(process.argv[2]);
 const seed = process.argv[3] === undefined ? 20261115 : Number(process.argv[3]);
 if (!Number.isSafeInteger(chunk) || chunk < 2 || chunk > 1048576) {
-  throw new Error('Provide an agreed chunk size in bytes (2..1048576).');
+  throw new Error('Provide a chunk size in bytes (2..1048576).');
 }
 if (!Number.isSafeInteger(seed) || seed < 0) throw new Error('Seed must be a non-negative integer.');
 
@@ -43,7 +43,7 @@ for (const [name, size] of [['empty.bin', 0], ['one-byte.bin', 1], ['binary.bin'
   } finally { fs.closeSync(fd); }
   records.push({name, size, sha256: hash.digest('hex')});
 }
-const text = Buffer.from('StreamCollab test\r\nXin chào Việt Nam\n', 'utf8');
+const text = Buffer.from('StreamCollab test\r\nUnicode sample — café\n', 'utf8');
 fs.writeFileSync(path.join(out, 'text-utf8.txt'), text, {flag: 'wx'});
 records.push({name: 'text-utf8.txt', size: text.length, sha256: crypto.createHash('sha256').update(text).digest('hex')});
 fs.writeFileSync(path.join(out, 'manifest.json'),

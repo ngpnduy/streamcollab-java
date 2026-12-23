@@ -49,18 +49,18 @@ public final class ChatServiceSmokeTest {
         AtomicBoolean online = new AtomicBoolean(true);
         try (ChatService service = new ChatService(transport, online::get)) {
             String startCursor = service.snapshot().cursor();
-            String one = service.send("req-1", new ChatTarget.Global(), "Xin chào 🎉");
+            String one = service.send("req-1", new ChatTarget.Global(), "Hello 🎉");
             check(one.startsWith("msg-"), "generated ID");
             check(transport.sent.size() == 1, "sent once");
-            check(transport.sent.getFirst().text().equals("Xin chào 🎉"), "unicode retained");
+            check(transport.sent.getFirst().text().equals("Hello 🎉"), "unicode retained");
             check(status(service, one) == ChatMessageStatus.PENDING, "pending before receipt");
             transport.acks.getFirst().complete(null);
             check(status(service, one) == ChatMessageStatus.PENDING, "transport ACK is NOT application receipt");
-            String dup = service.send("req-1", new ChatTarget.Global(), "Xin chào 🎉");
+            String dup = service.send("req-1", new ChatTarget.Global(), "Hello 🎉");
             check(one.equals(dup), "same request dedup");
             check(transport.sent.size() == 1, "idempotent request not resent");
             fail("INVALID_REQUEST", () -> service.send("req-1", new ChatTarget.Global(), "Different"));
-            fail("INVALID_REQUEST", () -> service.send("req-1", new ChatTarget.Direct("bob"), "Xin chào 🎉"));
+            fail("INVALID_REQUEST", () -> service.send("req-1", new ChatTarget.Direct("bob"), "Hello 🎉"));
             check(service.onReceipt(one, ChatMessageStatus.ACCEPTED_BY_SERVER, null, null), "global accepted");
             check(status(service, one) == ChatMessageStatus.ACCEPTED_BY_SERVER, "global accepted status");
             check(!service.onReceipt(one, ChatMessageStatus.ACCEPTED_BY_SERVER, null, null), "idempotent accepted");
@@ -215,6 +215,6 @@ public final class ChatServiceSmokeTest {
         testIncomingAndSessionEnd();
         testCapacityAndResync();
         testConcurrentSubmission();
-        System.out.println("PASS: " + assertions + " Member 3 stage 4 chat service checks (mock transport)");
+        System.out.println("PASS: " + assertions + " chat service checks (mock transport)");
     }
 }

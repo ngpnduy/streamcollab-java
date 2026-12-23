@@ -6,14 +6,13 @@
   <groupId>org.streamcollab</groupId>
   <artifactId>streamcollab</artifactId>
   <version>0.1.0-SNAPSHOT</version>
-  <name>StreamCollab</name>
+  <name>StreamCollab - Reliable UDP Communication</name>
   <description>Java client-server collaboration with reliable UDP chat and file transfer.</description>
 
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jackson.version>2.17.2</jackson.version>
-    <!-- Test dependency pinned by Member 2 (decisions.md); used by the server JUnit tests. -->
     <junit.version>5.11.4</junit.version>
   </properties>
 

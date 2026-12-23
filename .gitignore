@@ -1,6 +1,7 @@
 # Java / Maven
 target/
 *.class
+
 # IDE / OS
 .idea/
 *.iml
@@ -9,6 +10,7 @@ target/
 .settings/
 .vscode/
 .DS_Store
+
 # Local data and secrets
 runtime/*
 !runtime/.gitkeep
@@ -21,4 +23,15 @@ config/certs/*
 *.jks
 *.key
 .env
+.env.*
+!.env.example
+*.pem
+*.log
 dist/
+
+# Personal notes in any directory
+notes.md
+*.patch
+*.rej
+*.orig
+StreamCollab-backup-*.tar.gz

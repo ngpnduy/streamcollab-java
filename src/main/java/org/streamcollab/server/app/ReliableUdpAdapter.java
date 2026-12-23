@@ -153,7 +153,7 @@ public final class ReliableUdpAdapter implements TransportAdapter {
     private final class Peer {
         final Session session;
         final AuthenticatedDatagrams packets, bootstrap;
-        final UdpTranport transport = new UdpTranport();
+        final UdpTransport transport = new UdpTransport();
         final CompletableFuture<Void> ready = new CompletableFuture<>();
         final Map<StreamKey, OutboundStream> streams = new HashMap<>();
         private final class OutboundStream {

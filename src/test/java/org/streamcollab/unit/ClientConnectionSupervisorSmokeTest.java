@@ -27,7 +27,7 @@ public final class ClientConnectionSupervisorSmokeTest {
         logoutDuringAuthentication();
         retryBudget();
         endpointAndCredentialValidation();
-        System.out.println("PASS: " + checks + " Member 3 stage 2 supervisor checks (mock auth/UDP)");
+        System.out.println("PASS: " + checks + " supervisor checks (mock auth/UDP)");
     }
 
     private static LoginCredentials creds() {

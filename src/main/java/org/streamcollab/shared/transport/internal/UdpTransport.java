@@ -8,7 +8,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class UdpTranport implements ReliableTransport, AutoCloseable {
+public class UdpTransport implements ReliableTransport, AutoCloseable {
     private final ReceiveEvents events = new ReceiveEvents(64);
     private boolean closed;
     private final CompletableFuture<Void> stopped = new CompletableFuture<>();

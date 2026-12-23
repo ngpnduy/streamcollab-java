@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * A pre-created local account (decision D09: no registration UI).
+ * A pre-created local account (no registration UI).
  *
  * @param userId       stable login name and account identifier, {@code [a-z0-9_-]{1,32}}
  * @param displayName  name shown to other users, 1..64 printable characters

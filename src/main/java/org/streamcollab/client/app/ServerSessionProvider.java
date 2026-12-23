@@ -19,7 +19,7 @@ import org.streamcollab.shared.models.MessageSchemas.*;
 import org.streamcollab.shared.protocol.*;
 import org.streamcollab.shared.security.*;
 
-/** Client half of the team server's TLS login and authenticated UDP bootstrap. */
+/** Client half of the server's TLS login and authenticated UDP bootstrap. */
 public final class ServerSessionProvider implements ClientSessionProvider {
     private final DatagramIo.Factory sockets;
     private final Function<String, TransportFeedback> controllers;

@@ -1,13 +1,8 @@
-# Member 3 — Stage 1: Connection lifecycle state machine
+# Connection lifecycle
 
-This milestone is a **state-only foundation**. It does not claim to implement TCP/TLS, authentication, UDP binding, heartbeat or reconnect scheduling. It follows `docs/state-machines.md`, `docs/module-interfaces.md` and `task_assignment.md`.
-
-## Files
-
-- `client/connection/ConnectionState.java` — six states shared with UI.
-- `client/connection/ConnectionTransition.java` — immutable transition event with UTC time and non-sensitive reason code.
-- `client/connection/ConnectionStateMachine.java` — validates transitions, synchronizes state updates; returns immutable events.
-- `src/test/java/org/streamcollab/unit/ConnectionStateMachineSmokeTest.java` — standalone checks, no external test library.
+`ClientAgent` uses `ClientConnectionSupervisor` to coordinate the TLS connection,
+login, UDP binding and cleanup. The browser observes transitions through the
+[HTTP event journal](local-http-api.md). See the [session sequence](report-latex/diagrams/session-sequence.mmd).
 
 ## State flow
 
@@ -16,31 +11,24 @@ This milestone is a **state-only foundation**. It does not claim to implement TC
 - `startLogin()` means the user requested login. It **does not** open a socket.
 - `tlsVerified()` must be called only after successful JSSE TLS verification of certificate and host identity.
 - `sessionReady()` must be called only after successful account authentication **and** authenticated UDP binding.
-- `sessionLost()` moves `ONLINE -> RECONNECTING`; a supervisor closes old session resources, fails pending work once, and negotiates a fresh session/key context before `retry()`.
-- `retry()` moves `RECONNECTING|FAILED -> CONNECTING`; a supervisor enforces retry budget and backoff.
+- `sessionLost()` moves `ONLINE -> RECONNECTING`; a supervisor closes old session resources, fails pending work once, and requires fresh credentials for `retry()`.
+- `retry()` moves `RECONNECTING|FAILED -> CONNECTING`; the caller supplies fresh credentials.
 - `fail("TIMEOUT")` (or another stable uppercase code) moves `CONNECTING|AUTHENTICATING|RECONNECTING -> FAILED`.
 - `logout()` returns to `DISCONNECTED` from any state and is idempotent. The supervisor cancels tasks/operations and closes sockets.
 
 The state machine intentionally does not own I/O or run callbacks. Its caller owns routing each returned `ConnectionTransition` into the single ordered UI event dispatcher, producing `CONNECTION_CHANGED` events with the current state; never put credentials or keys in the event. Transitions are synchronized, but **if multiple threads call it**, the caller must serialize dispatch in state-transition order to avoid reordering visible UI events.
 
-## How to run (project root)
+## Concurrent logout
 
-Requires Java 21. `mvn compile` verifies main sources when Maven is available.
+Blocking work runs on virtual threads. A short lock protects state transitions.
+Each login attempt captures the current epoch. Logout advances the epoch, closes
+resources and invalidates late completions, so a delayed bind cannot reopen a
+session after logout. The server also invalidates a previous session when a new
+login succeeds for the same account.
 
-```bash
-mvn compile
-mkdir -p target/connection-smoke
-javac -d target/connection-smoke \
-  src/main/java/org/streamcollab/client/connection/*.java \
-  src/test/java/org/streamcollab/unit/ConnectionStateMachineSmokeTest.java
-java -cp target/connection-smoke org.streamcollab.unit.ConnectionStateMachineSmokeTest
-```
+## Failure checks
 
-Expected output: `PASS: 27 Member 3 connection lifecycle checks` (count may change as tests grow). `mvn test` is **not** a substitute for this command: no JUnit dependency has been agreed/installed yet.
-
-## Integration gates / next milestone
-
-1. With Member 2, freeze TLS client authentication payload/response, certificate trust/hostname strategy, session expiry, fresh key provisioning and UDP binding confirmation.
-2. With Member 1, freeze transport-facing send/receive/event types before implementing chat or binding the dispatcher.
-3. Build a `ClientConnectionSupervisor` that owns TLS, authentication, UDP bind, heartbeat, bounded reconnection and socket/resource cleanup; invoke the state machine from actual outcomes only.
-4. With Member 5, freeze event snapshot/cursor semantics and HTTP token bootstrap in `docs/local-http-api.md` before writing HTTP endpoints.
+Run `bash scripts/test-connection.sh` to check transitions, mocked login and
+binding outcomes, and a real TLS handshake. The TLS fixture checks certificate
+trust and hostname mismatch. Run `mvn -Dtest=ServerEncryptedChatTest test` for
+the real login, UDP bind and messaging path.

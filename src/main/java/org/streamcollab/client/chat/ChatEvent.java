@@ -2,7 +2,7 @@ package org.streamcollab.client.chat;
 
 import java.util.Objects;
 
-/** Member 3 event payloads. Stage 5 will map these to the unified HTTP event journal. */
+/** Chat events mapped into the HTTP event journal. */
 public sealed interface ChatEvent permits ChatEvent.MessageReceived, ChatEvent.MessageStatusChanged {
     String type();
 

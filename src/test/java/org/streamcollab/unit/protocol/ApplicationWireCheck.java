@@ -12,7 +12,7 @@ public final class ApplicationWireCheck {
     public static void main(String[] args) throws Exception {
         String hash = "ab".repeat(32);
         var messages = List.of(
-            new AppMessage(CHAT_SEND, "r", new ChatSendBody("m", new Target(TargetKind.DIRECT, "b"), "Xin chào")),
+            new AppMessage(CHAT_SEND, "r", new ChatSendBody("m", new Target(TargetKind.DIRECT, "b"), "Hello")),
             new AppMessage(CHAT_DELIVER, null, new ChatDeliverBody("m", "a", "hello", 12, new Target(TargetKind.DIRECT, "b"))),
             new AppMessage(CHAT_RECEIPT, null, new ChatReceiptBody("m", null, ReceiptStatus.ACCEPTED_BY_SERVER)),
             new AppMessage(PRESENCE_UPDATE, null, new PresenceUpdateBody(1, List.of(new UserSummary("a","A","online")))),

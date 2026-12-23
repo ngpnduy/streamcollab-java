@@ -26,8 +26,8 @@ import org.streamcollab.shared.models.MessageSchemas.UserSummary;
 import org.streamcollab.shared.protocol.FileChunkCodec;
 
 /**
- * Maps between the server's message records and the shared wire model (decision D13: the server
- * uses Member 1's {@code AppMessage}/{@code MessageCodec}/{@code FileChunkCodec}, not its own codec).
+ * Maps between the server's message records and the shared wire model (the server
+ * uses the shared {@code AppMessage}/{@code MessageCodec}/{@code FileChunkCodec}, not its own codec).
  *
  * <p>The transport adapter uses it like this:
  * <pre>

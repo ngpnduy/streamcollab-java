@@ -9,7 +9,7 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 /**
- * Salted password hashing with the JDK's PBKDF2-HMAC-SHA256 (decision D09).
+ * Salted password hashing with the JDK's PBKDF2-HMAC-SHA256.
  *
  * <p>Encoded form: {@code pbkdf2-sha256$<iterations>$<salt b64url>$<hash b64url>}, with a 16-byte
  * random salt per account and a 32-byte derived key. The iteration count is stored with each hash

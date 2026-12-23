@@ -3,7 +3,7 @@ package org.streamcollab.server.routing;
 import java.util.Objects;
 
 /**
- * Logical outbound stream chosen by the server for a message (task_assignment.md 5.2: one stream
+ * Logical outbound stream chosen by the server for a message (one stream
  * for global chat, one per direct conversation, one per transfer, plus control).
  *
  * <p>The transport adapter maps each key to a transport {@code StreamId} per peer

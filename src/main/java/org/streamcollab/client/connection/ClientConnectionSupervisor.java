@@ -11,9 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Stage 2 orchestration. TLS is real when using TlsControlChannelFactory;
- * login wire framing and authenticated UDP binding are deliberately injected
- * until Members 1/2/3 freeze those protocols.
+ * Coordinates TLS setup, login and authenticated UDP binding through injected adapters.
  *
  * Network work uses virtual threads; lock guards ONLY short state transitions.
  * Logout increments an epoch, closes resources, and invalidates late results.

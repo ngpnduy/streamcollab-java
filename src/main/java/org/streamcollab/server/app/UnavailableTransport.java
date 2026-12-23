@@ -9,12 +9,7 @@ import org.streamcollab.server.sessions.ErrorCode;
 import org.streamcollab.server.sessions.ServerException;
 import org.streamcollab.server.sessions.Session;
 
-/**
- * Placeholder used when no {@code transport_adapter_class} is configured (the shared UDP
- * transport is not merged yet). The TLS handshake and login still work, so steps 2-3 can be
- * demonstrated; sessions then expire with BIND_TIMEOUT because no UDP_BIND can arrive.
- * It does not pretend to deliver anything: every send fails.
- */
+/** Explicit TLS-only mode. Sends fail and sessions expire without a UDP bind. */
 public final class UnavailableTransport implements TransportAdapter {
     private static final System.Logger LOG = System.getLogger(UnavailableTransport.class.getName());
 

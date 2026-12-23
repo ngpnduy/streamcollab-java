@@ -15,7 +15,7 @@ import org.streamcollab.shared.transport.internal.*;
 public final class UdpReceiveWorkerCheck {
     public static void main(String[] args) throws Exception {
         var address = InetAddress.getLoopbackAddress();
-        try (var tx = endpoint(address); var rx = endpoint(address); var transport = new UdpTranport()) {
+        try (var tx = endpoint(address); var rx = endpoint(address); var transport = new UdpTransport()) {
             int stream = transport.openStream("alice", StreamPurpose.CHAT)
                 .toCompletableFuture().get(2, TimeUnit.SECONDS);
             byte[] original = new byte[ProtocolLimits.MAX_SEGMENT_DATA_BYTES + 7];

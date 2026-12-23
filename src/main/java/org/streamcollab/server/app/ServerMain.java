@@ -70,7 +70,7 @@ public final class ServerMain {
         stopped.await();
     }
 
-    /** Instantiates {@code transport_adapter_class(ServerConfig)}, or the placeholder if unset. */
+    /** Instantiates {@code transport_adapter_class(ServerConfig)}, or disables UDP if unset. */
     static TransportAdapter loadTransport(ServerConfig config) throws ReflectiveOperationException {
         String cls = config.string("transport_adapter_class");
         if (cls.isEmpty()) {

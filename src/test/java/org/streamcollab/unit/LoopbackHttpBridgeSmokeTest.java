@@ -109,7 +109,7 @@ public class LoopbackHttpBridgeSmokeTest {
             check(!after.contains("secret-test"),"password absent from response");
             status(request(http,base,"POST","/api/login","{\"server_host\":\"localhost\",\"server_tcp_port\":9000,\"username\":\"guest\",\"password\":\"secret-test\"}",token,base),409);
         } finally { chat.close(); }
-        System.out.println("PASS: "+checks+" Member 3 stage 5 loopback HTTP checks (mock gateway/chat transport)");
+        System.out.println("PASS: "+checks+" loopback HTTP checks (mock gateway/chat transport)");
     }
     private static HttpResponse<String> request(HttpClient c,String base,String method,String path,String body,String token,String origin) throws Exception {
         HttpRequest.Builder b=HttpRequest.newBuilder(URI.create(base+path)).timeout(Duration.ofSeconds(6));

@@ -9,7 +9,7 @@ import java.util.Map;
 /**
  * Small strict JSON reader/writer for the server's control channel and wire mapping.
  *
- * <p>Used because no JSON dependency has been pinned yet (decisions.md open item). Values map to
+ * <p>Control frame values map to
  * {@code Map<String,Object>} (insertion ordered), {@code List<Object>}, {@code String},
  * {@code Long} (integers), {@code Double} (fractions/exponents), {@code Boolean} and
  * {@code null}. The parser is strict and bounded: it rejects duplicate keys, trailing data,

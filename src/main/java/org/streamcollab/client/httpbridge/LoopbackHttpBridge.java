@@ -63,7 +63,7 @@ public final class LoopbackHttpBridge implements AutoCloseable {
     public int port() {return server.getLocalPort();}
     /** Pass ONLY to local trusted UI launcher. Never return this token in HTTP API or logs. */
     public String tokenForTrustedLauncher() {return token;}
-    /** Fragment is not sent to the server. Member 5 must erase it from browser history immediately. */
+    /** Fragment is not sent to the server. The UI removes it from browser history immediately. */
     public String launchUri() {return "http://127.0.0.1:"+port()+"/#agent_token="+token;}
     private void acceptLoop() {
         while (!closed) {

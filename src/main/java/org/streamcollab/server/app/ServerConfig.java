@@ -15,10 +15,9 @@ import org.streamcollab.server.sessions.SessionManager;
 import org.streamcollab.shared.protocol.ProtocolLimits;
 
 /**
- * Server configuration: every name, default and bound in one place (Member 2 owns names and
- * defaults; task_assignment.md section 6). No setting defaults to an unbounded resource.
+ * Server configuration: every name, default and bound in one place. No setting defaults to an unbounded resource.
  *
- * <p>File and payload limits are validated against the shared {@link ProtocolLimits} (Member 1), so
+ * <p>File and payload limits are validated against the shared {@link ProtocolLimits}, so
  * the server never accepts something the shared codec would reject.
  *
  * <p>Unknown keys are rejected so typos fail at startup instead of silently using a default.

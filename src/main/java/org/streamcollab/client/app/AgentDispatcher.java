@@ -2,7 +2,7 @@ package org.streamcollab.client.app;
 
 import org.streamcollab.client.chat.*;
 import org.streamcollab.client.files.*;
-import org.streamcollab.shared.transport.internal.UdpTranport;
+import org.streamcollab.shared.transport.internal.UdpTransport;
 import org.streamcollab.client.httpbridge.AgentBridgeApi;
 import org.streamcollab.shared.models.*;
 import org.streamcollab.shared.models.MessageSchemas.*;
@@ -52,7 +52,7 @@ public final class AgentDispatcher implements AutoCloseable {
                     .toCompletableFuture().get(Math.max(1, startupDeadline - System.nanoTime()), TimeUnit.NANOSECONDS));
                 lastInbound = System.nanoTime();
                 timer.scheduleAtFixedRate(this::heartbeat, heartbeatInterval.toMillis(), heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
-                if (transport instanceof UdpTranport udp) {
+                if (transport instanceof UdpTransport udp) {
                     udp.consumeStreams(this::consume).whenCompleteAsync((ok, error) -> fail());
                 } else {
                     while (!closed.get()) consume(transport.receive().toCompletableFuture().get())
@@ -68,7 +68,7 @@ public final class AgentDispatcher implements AutoCloseable {
 
     private CompletionStage<Void> consume(TransportEvent event) {
         if (closed.get() || !current.getAsBoolean()) return CompletableFuture.completedFuture(null);
-        // UdpTranport retains one receive credit per active stream until this future completes.
+        // UdpTransport retains one receive credit per active stream until this future completes.
         return CompletableFuture.runAsync(() -> {
             if (closed.get() || !current.getAsBoolean()) return;
             if (event instanceof TransportEvent.PeerTimedOut timeout && peer.equals(timeout.peerId())) fail();

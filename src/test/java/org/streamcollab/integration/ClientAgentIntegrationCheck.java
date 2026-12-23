@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.*;
 import java.util.function.BooleanSupplier;
 import static org.streamcollab.shared.models.AppMessage.MessageType.*;
 
-/** Scripted TEST server only: TLS frames distribute test keys/endpoints, not Member 2's login/HMAC protocol.
+/** Scripted TEST server only: TLS frames distribute test keys/endpoints, independent of the production login/HMAC protocol.
  * Application chat and recipient receipts actually traverse encrypted reliable localhost UDP.
  */
 public final class ClientAgentIntegrationCheck {
@@ -284,7 +284,7 @@ public final class ClientAgentIntegrationCheck {
         }
         for (var binding : bindings) binding.termination().toCompletableFuture().get(5,TimeUnit.SECONDS);
         if (!uncaught.isEmpty()) throw new AssertionError("Uncaught background failure during integration/teardown", uncaught.peek());
-        System.out.println("PASS: "+checks+" Client Agent integration assertions (real TLS/encrypted UDP, scripted TEST server; no Member 2 production protocol)");
+        System.out.println("PASS: "+checks+" Client Agent integration assertions (real TLS/encrypted UDP, scripted TEST server; test framing)");
         System.out.println("PASS: all UDP bindings terminated; no uncaught background exception");
         } finally { Thread.setDefaultUncaughtExceptionHandler(previousHandler); }
     }

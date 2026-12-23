@@ -1,7 +1,5 @@
 # State machines
 
-Owners: Members 1–4. These diagrams capture agreed application behavior; detailed transport sub-states follow the final wire specification.
-
 ## Client connection
 
 ```mermaid
@@ -13,14 +11,14 @@ stateDiagram-v2
     CONNECTING --> FAILED: timeout or TLS error
     AUTHENTICATING --> FAILED: rejected or binding failed
     ONLINE --> RECONNECTING: connection/session lost
-    RECONNECTING --> CONNECTING: bounded retry or user retry
-    RECONNECTING --> FAILED: retry budget exhausted
+    RECONNECTING --> CONNECTING: user retry
+    RECONNECTING --> FAILED: connection failure
     FAILED --> CONNECTING: user retry
     ONLINE --> DISCONNECTED: logout
     FAILED --> DISCONNECTED: reset
 ```
 
-From any active state, logout/stop cancels work and closes resources. Going offline fails pending sends/transfers once. Reconnection uses a fresh session and key context; it does not silently retry old file transfers. Members 2/3 must specify retry budgets and how fresh authentication is obtained without persisting plaintext passwords.
+From any active state, logout/stop cancels work and closes resources. Going offline fails pending sends/transfers once. Reconnection uses a fresh session and key context; it does not silently retry old file transfers. Retry requires fresh credentials.
 
 ## Chat status
 
@@ -33,7 +31,7 @@ stateDiagram-v2
     ACCEPTED_BY_SERVER --> FAILED: direct delivery failure or deadline
 ```
 
-`PENDING` is local presentation state, not a network receipt value. Global messages stop at server acceptance in the baseline. Direct-message completion is not proof of reading. Ignore duplicate receipts and prevent a late receipt from incorrectly regressing a terminal state; owners must define timeout-versus-late-receipt precedence before implementation.
+`PENDING` is local presentation state, not a network receipt value. Global messages stop at server acceptance. Direct-message completion is not proof of reading. Ignore duplicate receipts and prevent a late receipt from incorrectly regressing a terminal state; owners must define timeout-versus-late-receipt precedence before implementation.
 
 ## File transfer
 
@@ -59,7 +57,7 @@ The diagram primarily describes the receiving side. The sender has a separate lo
 
 Cancellation and duplicate control messages are idempotent. Handle cancel/completion races by serialized state transitions, and never delete an already finalized user download as a delayed cancellation side effect.
 
-## Server session (Member 2)
+## Server session
 
 ```mermaid
 stateDiagram-v2
@@ -72,6 +70,6 @@ stateDiagram-v2
 
 Only `ACTIVE` sessions are online in presence and may send or receive application traffic, and only from the bound UDP endpoint. A new login of the same user replaces the old session. Ending a session fails its pending direct messages and transfers toward the other party exactly once. Details, binding proof and cleanup order: [server.md](server.md).
 
-## Server relay transfer (Member 2)
+## Server relay transfer
 
 The server keeps its own relay view of each transfer: `OFFERED -> ACCEPTED -> TRANSFERRING -> FINISHED -> COMPLETED`, with terminal `REJECTED`, `CANCELLED` and `FAILED`. `FINISHED` means the sender's `FILE_FINISH` was forwarded; only a recipient `FILE_COMPLETE` carrying the offered SHA-256 reaches `COMPLETED`. See [server.md](server.md) section 6.

@@ -54,7 +54,7 @@ import org.streamcollab.server.sessions.EndReason;
 import org.streamcollab.server.sessions.ServerClock;
 
 /**
- * Acceptance (Member 2): twenty clients log in over real TLS, bind, see each other, exchange
+ * Acceptance: twenty clients log in over real TLS, bind, see each other, exchange
  * global and direct messages, and half of them disconnect (logout / silent timeout) without
  * restarting the server. UDP is replaced by {@link ServerFakeTransport}.
  */

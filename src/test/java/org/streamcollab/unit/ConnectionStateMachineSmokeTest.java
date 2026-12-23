@@ -20,7 +20,7 @@ public final class ConnectionStateMachineSmokeTest {
         invalidTransitions();
         logoutFromEveryState();
         exhaustedReconnectBudget();
-        System.out.println("PASS: " + checks + " Member 3 connection lifecycle checks");
+        System.out.println("PASS: " + checks + " connection lifecycle checks");
     }
 
     private static void successfulLoginLogout() {

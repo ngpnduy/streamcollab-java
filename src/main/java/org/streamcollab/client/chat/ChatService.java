@@ -21,9 +21,9 @@ import java.util.function.BooleanSupplier;
  * Client-side CHAT state and bounded journal. Does not own sockets, packet ACKs, codecs,
  * or network retries. All mutable chat state has one synchronized owner.
  *
- * Stage 4 adapter only: Agent integration must call onSessionEnded on logout/loss,
+ * The agent must call onSessionEnded on logout/loss,
  * onReceipt for authenticated server application receipts, and onDelivery for trusted
- * application deliveries after Member 1's dispatcher has validated them.
+ * application deliveries after the dispatcher has validated them.
  */
 public final class ChatService implements AutoCloseable {
     public static final int MAX_TEXT_BYTES = 4096;
@@ -207,7 +207,7 @@ public final class ChatService implements AutoCloseable {
         }
     }
 
-    /** Chat-local cursor, NOT yet the unified HTTP cursor; snapshot is consistent with it. */
+    /** Chat-local cursor, independent of the HTTP cursor; snapshot is consistent with it. */
     public ChatSnapshot snapshot() {
         synchronized (lock) {
             return new ChatSnapshot(cursor(nextSequence), new ArrayList<>(recentReceived),

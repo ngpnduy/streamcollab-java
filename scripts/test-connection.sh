@@ -23,7 +23,7 @@ trap 'rm -rf "$workdir"' EXIT
 keytool -genkeypair -noprompt \
   -alias local-test -keyalg RSA -keysize 2048 -validity 1 \
   -storetype PKCS12 -keystore "$workdir/test.p12" \
-  -storepass stage2test -keypass stage2test \
+  -storepass localtest -keypass localtest \
   -dname 'CN=localhost' -ext 'SAN=dns:localhost' >/dev/null 2>&1
 java -cp target/connection-checks org.streamcollab.unit.LocalTlsHandshakeSmokeTest \
-  "$workdir/test.p12" stage2test
+  "$workdir/test.p12" localtest
